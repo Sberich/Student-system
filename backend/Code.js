@@ -152,6 +152,9 @@ function createMasterLicenseSheetMenuAction() {
 
   licenseSheetId = newSheet.getId();
   scriptProp.setProperty('MASTER_LICENSE_SHEET_ID', licenseSheetId);
+  try {
+    CacheService.getScriptCache().remove('lic_' + ss.getId());
+  } catch (cacheErr) {}
 
   // บันทึกรหัสลงในชีท Settings ของแม่แบบด้วย เพื่อให้ตอนเพื่อนครูทำสำเนา (/copy) รหัสนี้จะติดไปด้วย
   const settingsSheet = ss.getSheetByName(SHEET_SETTINGS);
@@ -311,6 +314,21 @@ function verifyLicenseAuthorization(ss) {
     return { authorized: true, role: 'owner' };
   }
 
+  const ssId = ss ? ss.getId() : '';
+  const cacheKey = ssId ? ('lic_' + ssId) : '';
+  let scriptCache = null;
+  if (cacheKey) {
+    try {
+      scriptCache = CacheService.getScriptCache();
+      const cached = scriptCache.get(cacheKey);
+      if (cached) {
+        return JSON.parse(cached);
+      }
+    } catch (cacheErr) {
+      // ignore cache read errors
+    }
+  }
+
   let licenseSheetId = '';
   const scriptProp = PropertiesService.getScriptProperties();
   licenseSheetId = scriptProp.getProperty('MASTER_LICENSE_SHEET_ID');
@@ -329,11 +347,23 @@ function verifyLicenseAuthorization(ss) {
   }
 
   // หากยังไม่เคยตั้งค่าชีทคุมสิทธิ์ ให้ใช้งานได้ปกติ (สำหรับช่วงเริ่มต้น)
-  if (!licenseSheetId) return { authorized: true };
+  if (!licenseSheetId) {
+    const openResult = { authorized: true };
+    if (scriptCache && cacheKey) {
+      try { scriptCache.put(cacheKey, JSON.stringify(openResult), 1200); } catch (e) {}
+    }
+    return openResult;
+  }
 
   try {
     const ownerEmail = (ss ? ss.getOwner()?.getEmail() : '') || Session.getEffectiveUser().getEmail() || Session.getActiveUser().getEmail() || '';
-    if (!ownerEmail) return { authorized: true };
+    if (!ownerEmail) {
+      const fallbackResult = { authorized: true };
+      if (scriptCache && cacheKey) {
+        try { scriptCache.put(cacheKey, JSON.stringify(fallbackResult), 1200); } catch (e) {}
+      }
+      return fallbackResult;
+    }
 
     const licenseSheet = SpreadsheetApp.openById(licenseSheetId);
     const sheet = licenseSheet.getSheetByName('Licenses') || licenseSheet.getSheets()[0];
@@ -365,7 +395,11 @@ function verifyLicenseAuthorization(ss) {
       };
     }
 
-    return { authorized: true, email: cleanOwnerEmail, name: teacherName };
+    const approvedResult = { authorized: true, email: cleanOwnerEmail, name: teacherName };
+    if (scriptCache && cacheKey) {
+      try { scriptCache.put(cacheKey, JSON.stringify(approvedResult), 1200); } catch (e) {}
+    }
+    return approvedResult;
   } catch (err) {
     console.error('License check error:', err);
     return {
@@ -411,28 +445,36 @@ function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) || 'getInitialData';
     const token = e && e.parameter && e.parameter.token;
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-    ensureSheetsExist(ss);
-
-    if (action !== 'ping') {
-      const licenseCheck = verifyLicenseAuthorization(ss);
-      if (!licenseCheck.authorized) {
-        return createJsonResponse({ success: false, error: licenseCheck.error }, callback);
-      }
+    if (action === 'ping') {
+      return createJsonResponse({ success: true, message: 'API is running', timestamp: new Date().toISOString() }, callback);
     }
 
-    if (action !== 'ping' && !verifyToken_(token)) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    const licenseCheck = verifyLicenseAuthorization(ss);
+    if (!licenseCheck.authorized) {
+      return createJsonResponse({ success: false, error: licenseCheck.error }, callback);
+    }
+
+    if (!verifyToken_(token)) {
       return createJsonResponse({ success: false, error: 'Unauthorized: รหัสความปลอดภัย (API Token) ไม่ถูกต้อง' }, callback);
     }
 
     if (action === 'getInitialData') {
-      const data = fetchAllData(ss);
-      return createJsonResponse({ success: true, data: data }, callback);
-    }
-
-    if (action === 'ping') {
-      return createJsonResponse({ success: true, message: 'API is running', timestamp: new Date().toISOString() }, callback);
+      const lock = LockService.getScriptLock();
+      try {
+        lock.waitLock(10000);
+      } catch (lockErr) {
+        return createJsonResponse({ success: false, error: 'ระบบกำลังบันทึกข้อมูล โปรดลองโหลดใหม่อีกครั้ง' }, callback);
+      }
+      try {
+        ensureSheetsExist(ss);
+        const data = fetchAllData(ss);
+        return createJsonResponse({ success: true, data: data }, callback);
+      } finally {
+        lock.releaseLock();
+      }
     }
 
     return createJsonResponse({ success: false, message: 'Unknown action: ' + action }, callback);
@@ -445,32 +487,23 @@ function doGet(e) {
  * Handle HTTP POST Requests with LockService
  */
 function doPost(e) {
-  const lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(15000);
-  } catch (lockErr) {
-    return createJsonResponse({ success: false, error: 'ระบบกำลังประมวลผลคำขออื่น โปรดลองใหม่อีกครั้ง' });
+  let payload = {};
+  if (e && e.postData && e.postData.contents) {
+    try {
+      payload = JSON.parse(e.postData.contents);
+    } catch (parseErr) {
+      payload = (e && e.parameter) || {};
+    }
+  } else {
+    payload = (e && e.parameter) || {};
   }
 
+  const action = payload.action;
+  const token = payload.token || (e && e.parameter && e.parameter.token);
+
+  let ss;
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    cleanUpLegacyTemplateDataIfNeeded(ss);
-    ensureSheetsExist(ss);
-
-    let payload = {};
-    if (e.postData && e.postData.contents) {
-      try {
-        payload = JSON.parse(e.postData.contents);
-      } catch (parseErr) {
-        payload = e.parameter || {};
-      }
-    } else {
-      payload = e.parameter || {};
-    }
-
-    const action = payload.action;
-    const token = payload.token || (e && e.parameter && e.parameter.token);
-
+    ss = SpreadsheetApp.getActiveSpreadsheet();
     const licenseCheck = verifyLicenseAuthorization(ss);
     if (!licenseCheck.authorized) {
       return createJsonResponse({ success: false, error: licenseCheck.error });
@@ -479,6 +512,20 @@ function doPost(e) {
     if (!verifyToken_(token)) {
       return createJsonResponse({ success: false, error: 'Unauthorized: รหัสความปลอดภัย (API Token) ไม่ถูกต้อง' });
     }
+  } catch (preErr) {
+    return createJsonResponse({ success: false, error: preErr.toString() });
+  }
+
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+  } catch (lockErr) {
+    return createJsonResponse({ success: false, error: 'ระบบกำลังประมวลผลคำขออื่น โปรดลองใหม่อีกครั้ง' });
+  }
+
+  try {
+    cleanUpLegacyTemplateDataIfNeeded(ss);
+    ensureSheetsExist(ss);
 
     if (action === 'batchSaveSubmissions') {
       const results = handleBatchSaveSubmissions(ss, payload.submissions || []);
@@ -877,11 +924,15 @@ function handleSaveGradebook(ss, gradebookList) {
     }
   });
 
-  sheet.clearContents();
+  const oldLastRow = sheet.getLastRow();
   if (cleanData.length > 1) {
     sheet.getRange(2, 4, cleanData.length - 1, 1).setNumberFormat('@');
   }
   sheet.getRange(1, 1, cleanData.length, headers.length).setValues(cleanData);
+  if (oldLastRow > cleanData.length) {
+    const clearCols = Math.max(headers.length, sheet.getLastColumn());
+    sheet.getRange(cleanData.length + 1, 1, oldLastRow - cleanData.length, clearCols).clearContent();
+  }
   formatHeaderRow(sheet);
 
   return cleanData.length - 1;
@@ -893,20 +944,28 @@ function handleSaveGradebook(ss, gradebookList) {
 function handleBatchSaveSubmissions(ss, submissionsList) {
   if (!submissionsList || submissionsList.length === 0) return [];
   const sheet = ss.getSheetByName(SHEET_SUBMISSIONS);
-  const data = sheet.getDataRange().getValues();
+  const oldLastRow = sheet.getLastRow();
+  const rawData = sheet.getDataRange().getValues();
+  const headers = ['รหัสงาน', 'รหัสนักเรียน', 'สถานะ', 'คะแนน', 'หมายเหตุ', 'อัปเดตเมื่อ'];
+  const data = [];
   const rowIndexMap = {};
+  let needsHeaderFormat = false;
 
-  // ตรวจสอบหัวตาราง
-  if (data.length === 0 || !data[0] || data[0].length < 6) {
-    sheet.clearContents();
-    sheet.appendRow(['รหัสงาน', 'รหัสนักเรียน', 'สถานะ', 'คะแนน', 'หมายเหตุ', 'อัปเดตเมื่อ']);
-    formatHeaderRow(sheet);
-    data[0] = ['รหัสงาน', 'รหัสนักเรียน', 'สถานะ', 'คะแนน', 'หมายเหตุ', 'อัปเดตเมื่อ'];
-  }
-
-  for (let i = 1; i < data.length; i++) {
-    const key = `${String(data[i][0])}_${String(data[i][1])}`;
-    rowIndexMap[key] = i; // 0-based index in data array
+  // ตรวจสอบหัวตารางในหน่วยความจำโดยไม่ล้างชีทก่อนเขียน
+  if (rawData.length === 0 || !rawData[0] || rawData[0].length < 6) {
+    data.push(headers);
+    needsHeaderFormat = true;
+  } else {
+    data.push(rawData[0].slice(0, 6));
+    for (let i = 1; i < rawData.length; i++) {
+      const r = rawData[i];
+      if (r[0] || r[1]) {
+        const normalizedRow = [r[0], r[1], r[2], r[3], r[4], r[5]];
+        const key = `${String(normalizedRow[0])}_${String(normalizedRow[1])}`;
+        data.push(normalizedRow);
+        rowIndexMap[key] = data.length - 1;
+      }
+    }
   }
 
   const now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss');
@@ -935,12 +994,19 @@ function handleBatchSaveSubmissions(ss, submissionsList) {
     }
   });
 
-  // เขียนกลับลงชีททั้งหมดด้วยการเรียก setValues เพียงครั้งเดียว
+  // เขียนกลับลงชีททั้งหมดด้วยการเรียก setValues เพียงครั้งเดียว แล้วค่อยล้างแถวส่วนเกิน (ถ้ามี)
   if (data.length > 0) {
     if (data.length > 1) {
       sheet.getRange(2, 1, data.length - 1, 2).setNumberFormat('@');
     }
     sheet.getRange(1, 1, data.length, 6).setValues(data);
+    if (oldLastRow > data.length) {
+      const clearCols = Math.max(6, sheet.getLastColumn());
+      sheet.getRange(data.length + 1, 1, oldLastRow - data.length, clearCols).clearContent();
+    }
+    if (needsHeaderFormat) {
+      formatHeaderRow(sheet);
+    }
   }
 
   return submissionsList;
@@ -1003,22 +1069,29 @@ function handleImportStudents(ss, payload) {
     return a.no - b.no;
   });
 
-  // เขียนกลับลงชีท
-  sheet.clearContents();
-  sheet.appendRow(['เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'ห้องเรียน', 'สถานะ']);
-  formatHeaderRow(sheet);
-
-  if (finalStudents.length > 0) {
-    const rows = finalStudents.map(st => [
+  // เขียนกลับลงชีทแบบ Atomic (setValues ก่อน แล้วค่อยล้างแถวส่วนเกิน)
+  const headers = ['เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'ห้องเรียน', 'สถานะ'];
+  const rows = [headers];
+  finalStudents.forEach(st => {
+    rows.push([
       st.no,
       String(st.studentId || ''),
       st.fullName,
       st.classroom,
       st.status
     ]);
-    sheet.getRange(2, 2, rows.length, 1).setNumberFormat('@');
-    sheet.getRange(2, 1, rows.length, 5).setValues(rows);
+  });
+
+  const oldLastRow = sheet.getLastRow();
+  if (rows.length > 1) {
+    sheet.getRange(2, 2, rows.length - 1, 1).setNumberFormat('@');
   }
+  sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
+  if (oldLastRow > rows.length) {
+    const clearCols = Math.max(headers.length, sheet.getLastColumn());
+    sheet.getRange(rows.length + 1, 1, oldLastRow - rows.length, clearCols).clearContent();
+  }
+  formatHeaderRow(sheet);
 
   return incomingStudents.length;
 }
@@ -1063,23 +1136,31 @@ function handleDeleteAssignment(ss, assignId) {
 
 function handleSaveAssignmentsList(ss, assignmentsList) {
   const sheet = ss.getSheetByName(SHEET_ASSIGNMENTS);
-  sheet.clearContents();
-  sheet.appendRow(['รหัสงาน', 'ชื่องาน', 'คะแนนเต็ม', 'กำหนดส่ง', 'วิชา', 'ห้องเรียน', 'สร้างเมื่อ', 'ช่วงคะแนน']);
-  formatHeaderRow(sheet);
+  const headers = ['รหัสงาน', 'ชื่องาน', 'คะแนนเต็ม', 'กำหนดส่ง', 'วิชา', 'ห้องเรียน', 'สร้างเมื่อ', 'ช่วงคะแนน'];
+  const rows = [headers];
 
   if (assignmentsList && assignmentsList.length > 0) {
-    const rows = assignmentsList.map(a => [
-      String(a.id || ''),
-      String(a.title || 'ชื่องาน'),
-      Number(a.fullScore) || 5,
-      String(a.dueDate || ''),
-      String(a.subject || ''),
-      String(a.classroom || ''),
-      a.createdAt || new Date(),
-      (a.period === 'post' ? 'post' : 'pre')
-    ]);
-    sheet.getRange(2, 1, rows.length, 8).setValues(rows);
+    assignmentsList.forEach(a => {
+      rows.push([
+        String(a.id || ''),
+        String(a.title || 'ชื่องาน'),
+        Number(a.fullScore) || 5,
+        String(a.dueDate || ''),
+        String(a.subject || ''),
+        String(a.classroom || ''),
+        a.createdAt || new Date(),
+        (a.period === 'post' ? 'post' : 'pre')
+      ]);
+    });
   }
+
+  const oldLastRow = sheet.getLastRow();
+  sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
+  if (oldLastRow > rows.length) {
+    const clearCols = Math.max(headers.length, sheet.getLastColumn());
+    sheet.getRange(rows.length + 1, 1, oldLastRow - rows.length, clearCols).clearContent();
+  }
+  formatHeaderRow(sheet);
 }
 
 function handleUpdateSettings(ss, settingsObj) {
@@ -1118,17 +1199,38 @@ function handleUpdateSettings(ss, settingsObj) {
     } catch (e) {}
   }
 
-  sheet.clearContents();
-  sheet.appendRow(['Key', 'Value']);
+  const rows = [['Key', 'Value']];
   Object.keys(mergedSettings).forEach(k => {
     let val = mergedSettings[k];
     if (typeof val === 'object') val = JSON.stringify(val);
-    sheet.appendRow([k, val]);
+    rows.push([k, val]);
   });
+
+  const oldLastRow = sheet.getLastRow();
+  sheet.getRange(1, 1, rows.length, 2).setValues(rows);
+  if (oldLastRow > rows.length) {
+    const clearCols = Math.max(2, sheet.getLastColumn());
+    sheet.getRange(rows.length + 1, 1, oldLastRow - rows.length, clearCols).clearContent();
+  }
   formatHeaderRow(sheet);
 }
 
 function ensureSheetsExist(ss) {
+  // Fast-path: return immediately when all 5 required sheets already exist
+  const existingNames = {};
+  const allSheets = ss.getSheets();
+  for (let i = 0; i < allSheets.length; i++) {
+    existingNames[allSheets[i].getName()] = true;
+  }
+  if (
+    existingNames[SHEET_SETTINGS] &&
+    existingNames[SHEET_STUDENTS] &&
+    existingNames[SHEET_ASSIGNMENTS] &&
+    existingNames[SHEET_SUBMISSIONS] &&
+    existingNames[SHEET_GRADEBOOK]
+  ) {
+    return;
+  }
   const reqSheets = [
     { name: SHEET_SETTINGS, headers: ['Key', 'Value'] },
     { name: SHEET_STUDENTS, headers: ['เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'ห้องเรียน', 'สถานะ'] },

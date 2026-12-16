@@ -6594,6 +6594,105 @@ body {
   .signature-role {
     color: #475569 !important;
   }
+
+  .gb-row-warn-dot {
+    display: none !important;
+  }
 }
+
+/* ==========================================================================
+   🎓 Explicit SGS Status Select & Subtle Row Warning Indicator (P1)
+   ========================================================================== */
+.td-sgs-cell {
+  width: 58px !important;
+  min-width: 54px !important;
+  max-width: 66px !important;
+  padding: 2px 3px !important;
+  text-align: center !important;
+}
+
+.gb-th-sgs {
+  width: 58px;
+  min-width: 54px;
+  white-space: nowrap;
+}
+
+.gb-sgs-select {
+  width: 52px;
+  min-width: 48px;
+  padding: 3px 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  border: 1px solid var(--border, #CBD5E1);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-card, #FFFFFF);
+  color: var(--text-main, #1E293B);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.gb-sgs-select:focus {
+  outline: none;
+  border-color: var(--primary, #2563EB);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+}
+
+.gb-sgs-select.is-special {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #B91C1C;
+  font-weight: 700;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-select {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text-main, #F8FAFC);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-select.is-special {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #FCA5A5;
+}
+
+.grade-badge-pass {
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #86EFAC;
+}
+
+.gb-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+}
+
+.gb-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-row-warn-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  line-height: 1;
+  opacity: 0.8;
+  cursor: help;
+  flex-shrink: 0;
+  filter: saturate(0.95);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.gb-row-warn-dot:hover {
+  opacity: 1;
+  transform: scale(1.12);
+}
+
 
 

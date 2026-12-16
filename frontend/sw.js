@@ -3,12 +3,12 @@
  * ให้บริการ Network-First สำหรับ App Shell เพื่อให้รับการอัปเดตล่าสุดเสมอ
  */
 
-const CACHE_NAME = 'smart-grade-v65';
+const CACHE_NAME = 'smart-grade-v66';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=65',
-  './app.js?v=65',
+  './style.css?v=66',
+  './app.js?v=66',
   './html2canvas.min.js',
   './manifest.json',
   './apple-touch-icon.png',
@@ -44,8 +44,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network First สำหรับ HTML และ JS เพื่อให้ผู้ใช้ได้รับโค้ดเวอร์ชันล่าสุดเสมอเมื่อออนไลน์
-  if (event.request.mode === 'navigate' || event.request.url.includes('app.js') || event.request.url.includes('index.html')) {
+  // Network First สำหรับ HTML, CSS และ JS เพื่อให้ผู้ใช้ได้รับโค้ดเวอร์ชันล่าสุดเสมอเมื่อออนไลน์
+  if (event.request.mode === 'navigate' || event.request.url.includes('app.js') || event.request.url.includes('style.css') || event.request.url.includes('index.html')) {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {

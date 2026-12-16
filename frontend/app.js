@@ -30,6 +30,98 @@ function esc(str) {
 }
 
 /**
+ * ป้องกัน JS String Injection สำหรับค่าที่ส่งเข้า inline event handler เช่น onclick="fn('${escJsStr(val)}')"
+ */
+function escJsStr(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '\\u0022')
+    .replace(/&/g, '\\u0026')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/</g, '\\u003C')
+    .replace(/>/g, '\\u003E');
+}
+
+/**
+ * ป้องกัน CSV Formula Injection (Excel/Sheets) โดยเติม ' นำหน้าเซลล์ที่ขึ้นต้นด้วย = + - @ \t \r
+ */
+function sanitizeCsvCell(val) {
+  if (val === null || val === undefined) return '';
+  let str = String(val);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
+  return str;
+}
+
+/**
+ * ตรวจสอบความถูกต้องของ Google Apps Script Web App URL อย่างเข้มงวด
+ * อนุญาตเฉพาะ https://script.google.com/macros/s/... หรือ https://script.googleusercontent.com/...
+ */
+function isValidGasUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.hostname === 'script.google.com') {
+      return /^\/macros\/s\/[^/]+/.test(parsed.pathname);
+    }
+    if (parsed.hostname === 'script.googleusercontent.com') {
+      return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * ตรวจสอบความถูกต้องของ Google Spreadsheet URL อย่างเข้มงวด
+ * อนุญาตเฉพาะ https://docs.google.com/spreadsheets/...
+ */
+function isValidSpreadsheetUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' &&
+      parsed.hostname === 'docs.google.com' &&
+      parsed.pathname.startsWith('/spreadsheets/');
+  } catch (e) {
+    return false;
+  }
+}
+
+let _html2canvasLoadPromise = null;
+function loadHtml2Canvas() {
+  if (typeof window.html2canvas === 'function') {
+    return Promise.resolve(window.html2canvas);
+  }
+  if (_html2canvasLoadPromise) return _html2canvasLoadPromise;
+  _html2canvasLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'html2canvas.min.js';
+    script.async = true;
+    script.onload = () => {
+      if (typeof window.html2canvas === 'function') {
+        resolve(window.html2canvas);
+      } else {
+        _html2canvasLoadPromise = null;
+        reject(new Error('ไม่พบไลบรารี html2canvas หลังโหลดสคริปต์'));
+      }
+    };
+    script.onerror = () => {
+      _html2canvasLoadPromise = null;
+      reject(new Error('ไม่สามารถโหลดไลบรารี html2canvas.min.js ได้'));
+    };
+    document.head.appendChild(script);
+  });
+  return _html2canvasLoadPromise;
+}
+
+/**
  * ดึงรายการห้องเรียนที่ผูกกับวิชาที่ระบุ (หรือวิชาปัจจุบัน)
  * หากวิชานั้นยังไม่ได้ระบุห้อง หรือรายชื่อห้องว่าง ให้ใช้รายการห้องเรียนทั้งหมดเป็นค่าเริ่มต้น (Fallback)
  */
@@ -77,7 +169,10 @@ let appState = {
   submissions: {}, // key: `${assignmentId}_${studentId}`
   gradebookRatio: '70/30', // '70/30' or '80/20'
   finalDivisor: 2, // ตัวหารข้อเขียนปลายภาค (ค่าเริ่มต้นคือ 2)
-  gradebook: {} // key: `${subject}_${classroom}_${studentId}`
+  gradebook: {}, // key: `${subject}_${classroom}_${studentId}`
+  orphanGradebookRecords: {},
+  gradingSearchQuery: '',
+  gradebookSearchQuery: ''
 };
 
 // Undo stack สำหรับการตรวจงานล่าสุด
@@ -347,7 +442,7 @@ function showOrphanRecordsModal() {
         <td style="padding: 0.5rem; font-size: 0.82rem; text-align: center;">${rec.totalScore !== undefined ? rec.totalScore : '-'}</td>
         <td style="padding: 0.5rem; font-size: 0.82rem; text-align: center;">${esc(rec.grade || '-')}</td>
         <td style="padding: 0.5rem; text-align: right;">
-          <button class="btn btn-sm btn-outline-primary" style="padding: 0.2rem 0.55rem; font-size: 0.75rem;" onclick="restoreOrphanRecord('${esc(k)}')">กู้คืน</button>
+          <button class="btn btn-sm btn-outline-primary" style="padding: 0.2rem 0.55rem; font-size: 0.75rem;" onclick="restoreOrphanRecord('${escJsStr(k)}')">กู้คืน</button>
         </td>
       </tr>
     `;
@@ -450,6 +545,9 @@ function loadLocalState() {
       const parsed = JSON.parse(saved);
       appState = { ...appState, ...parsed };
       if (!appState.gradebook) appState.gradebook = {};
+      if (!appState.orphanGradebookRecords || typeof appState.orphanGradebookRecords !== 'object') {
+        appState.orphanGradebookRecords = {};
+      }
       if (!appState.gradebookRatio) appState.gradebookRatio = '70/30';
       if (!appState.finalDivisor) appState.finalDivisor = 2;
       // ซ่อมแซมและปรับสมการความถูกต้องของ Gradebook 100%
@@ -543,7 +641,8 @@ function _writeLocalStateNow() {
       submissions: appState.submissions,
       gradebookRatio: appState.gradebookRatio,
       finalDivisor: appState.finalDivisor || 2,
-      gradebook: appState.gradebook
+      gradebook: appState.gradebook,
+      orphanGradebookRecords: appState.orphanGradebookRecords || {}
     }));
   } catch (e) {
     console.error('Error saving local state:', e);
@@ -676,7 +775,7 @@ function renderHeaderControls() {
     const isActive = s.code === appState.activeSubject;
     const sRooms = getClassroomsForSubject(s.code);
     return `
-      <div class="popover-menu-item ${isActive ? 'active' : ''}" onclick="selectSubjectFromPopover('${esc(s.code)}')">
+      <div class="popover-menu-item ${isActive ? 'active' : ''}" onclick="selectSubjectFromPopover('${escJsStr(s.code)}')">
         <div class="popover-item-main">
           <span class="popover-item-num">📖</span>
           <span class="popover-item-title">${esc(s.code)} ${esc(s.name)}</span>
@@ -693,7 +792,7 @@ function renderHeaderControls() {
     const isActive = c === appState.activeClassroom;
     const count = appState.students.filter(st => st.classroom === c).length;
     return `
-      <div class="popover-menu-item ${isActive ? 'active' : ''}" onclick="selectClassroomFromPopover('${esc(c)}')">
+      <div class="popover-menu-item ${isActive ? 'active' : ''}" onclick="selectClassroomFromPopover('${escJsStr(c)}')">
         <div class="popover-item-main">
           <span class="popover-item-num">🏫</span>
           <span class="popover-item-title">ห้อง ${esc(c)}</span>
@@ -1042,7 +1141,7 @@ function renderApp() {
         <div style="font-size: 3rem; margin-bottom: 1rem;">⚠️</div>
         <h3 style="color: var(--danger); margin-bottom: 0.5rem;">เกิดข้อผิดพลาดในการแสดงผล</h3>
         <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1.5rem;">
-          ${err.message || 'ไม่สามารถโหลดหน้าจอนี้ได้ ข้อมูลของคุณยังปลอดภัยอยู่ในเครื่อง'}
+          ${esc(err.message || 'ไม่สามารถโหลดหน้าจอนี้ได้ ข้อมูลของคุณยังปลอดภัยอยู่ในเครื่อง')}
         </p>
         <div style="display: flex; gap: 0.75rem; justify-content: center;">
           <button class="btn btn-primary" onclick="window.location.reload()">🔄 โหลดหน้าเว็บใหม่</button>
@@ -1163,7 +1262,7 @@ function renderOverview(container) {
             <span class="risk-student-no">#${st.no}</span>
             <span class="risk-student-fullname">${esc(st.fullName)}</span>
           </div>
-          <button class="btn btn-secondary btn-sm risk-action-btn" onclick="quickJumpToGrade('${esc(st.studentId)}')">
+          <button class="btn btn-secondary btn-sm risk-action-btn" onclick="quickJumpToGrade('${escJsStr(st.studentId)}')">
             ✏️ ตรวจงาน
           </button>
         </div>
@@ -1198,7 +1297,7 @@ function renderOverview(container) {
     const count = appState.students.filter(s => s.classroom === c).length;
     const isActive = c === appState.activeClassroom;
     return `
-      <button class="class-pill ${isActive ? 'active' : ''}" onclick="changeActiveClassroom('${esc(c)}')">
+      <button class="class-pill ${isActive ? 'active' : ''}" onclick="changeActiveClassroom('${escJsStr(c)}')">
         ${esc(c)} <span class="badge">${count} คน</span>
       </button>
     `;
@@ -1304,7 +1403,7 @@ function renderOverview(container) {
                   const color = r.assignmentsCount === 0 ? '#94A3B8' : (isGood ? '#10B981' : (isWarn ? '#F59E0B' : '#EF4444'));
                   return `
                     <div class="mini-donut-card ${r.isCurrent ? 'is-active-room' : ''}" 
-                         onclick="selectSubjectAndClassroom('${esc(item.subject.code)}', '${esc(r.classroom)}')" 
+                         onclick="selectSubjectAndClassroom('${escJsStr(item.subject.code)}', '${escJsStr(r.classroom)}')" 
                         >
                       <div class="mini-donut-header">
                         <span class="mini-donut-room">🏫 ${esc(r.classroom)}</span>
@@ -1446,7 +1545,7 @@ function renderGrading(container) {
               const isActive = a.id === currentAssignment.id;
               const isPost = getAssignmentPeriod(a) === 'post';
               return `
-                <div class="popover-menu-item ${isActive ? 'active' : ''}" onclick="selectAssignmentFromPopover('${esc(a.id)}')">
+                <div class="popover-menu-item ${isActive ? 'active' : ''}" onclick="selectAssignmentFromPopover('${escJsStr(a.id)}')">
                   <div class="popover-item-main">
                     <span class="popover-item-num">${idx + 1}.</span>
                     <span class="popover-item-title">${esc(a.title)}</span>
@@ -1503,9 +1602,16 @@ function renderGrading(container) {
               ค้างส่ง (${pendingCount})
             </button>
           </div>
-          <span style="font-size: 0.8rem; color: var(--text-secondary);">
-            ${appState.gradingMode === 'rapid' ? '⚡ โหมดตรวจด่วน: แตะแถวนักเรียนเพื่อเช็คส่งเต็มคะแนน' : '📝 แตะนักเรียนเพื่อให้คะแนน'}
-          </span>
+          <div class="quick-search-box">
+            <span class="quick-search-icon" aria-hidden="true">🔍</span>
+            <input type="search" id="grading-student-search" class="quick-search-input"
+              placeholder="ค้นหาเลขที่ / รหัส / ชื่อ..."
+              value="${esc(appState.gradingSearchQuery || '')}"
+              oninput="handleGradingSearch(this.value)"
+              onkeydown="if (event.key === 'Enter') { event.preventDefault(); jumpToFirstGradingMatch(); }"
+              aria-label="ค้นหานักเรียน">
+            <span class="quick-search-count" id="grading-search-count"></span>
+          </div>
         </div>
 
         <div class="student-list">
@@ -1515,16 +1621,19 @@ function renderGrading(container) {
             const isSelected = activeStudent && st.studentId === activeStudent.studentId;
             const isSubmitted = sub.status === 'ส่งแล้ว';
             const rowClickAction = appState.gradingMode === 'rapid'
-              ? `quickGradeStudent('${esc(st.studentId)}')`
-              : `selectStudent('${esc(st.studentId)}')`;
+              ? `quickGradeStudent('${escJsStr(st.studentId)}')`
+              : `selectStudent('${escJsStr(st.studentId)}')`;
+            const searchHaystack = `${st.no} ${st.studentId} ${st.fullName}`.toLowerCase();
+            const q = (appState.gradingSearchQuery || '').trim().toLowerCase();
+            const isHiddenBySearch = q && !searchHaystack.includes(q);
 
             return `
-              <div class="student-row ${isSelected ? 'selected' : ''}" data-sid="${esc(st.studentId)}" onclick="${rowClickAction}">
+              <div class="student-row ${isSelected ? 'selected' : ''}" data-sid="${esc(st.studentId)}" data-search="${esc(searchHaystack)}" style="${isHiddenBySearch ? 'display: none;' : ''}" onclick="${rowClickAction}">
                 <span class="student-no">${st.no}</span>
                 <span class="student-code col-code">${esc(st.studentId)}</span>
                 <span class="student-name">${esc(st.fullName)}</span>
                 <div>
-                  <span class="status-badge ${isSubmitted ? 'submitted' : 'pending'}" onclick="toggleStudentStatus(event, '${esc(st.studentId)}')">
+                  <span class="status-badge ${isSubmitted ? 'submitted' : 'pending'}" onclick="toggleStudentStatus(event, '${escJsStr(st.studentId)}')">
                     ${isSubmitted ? '✓ ส่งแล้ว' : '✕ ค้างส่ง'}
                   </span>
                 </div>
@@ -1532,14 +1641,14 @@ function renderGrading(container) {
                   <div class="score-display ${sub.score !== null && sub.score !== '' ? '' : 'empty'}">
                     ${sub.score !== null && sub.score !== '' ? sub.score : '-'}
                   </div>
-                  <button type="button" class="btn-score-dec" onclick="adjustStudentScore(event, '${esc(st.studentId)}', -1)" data-tooltip="หักคะแนนส่งช้า (-1)">−</button>
+                  <button type="button" class="btn-score-dec" onclick="adjustStudentScore(event, '${escJsStr(st.studentId)}', -1)" data-tooltip="หักคะแนนส่งช้า (-1)">−</button>
                 </div>
               </div>
             `;
           }).join('') : `
             <div style="padding: 2rem; text-align: center; color: var(--text-secondary);">
               ไม่พบนักเรียนในห้อง ${esc(appState.activeClassroom)}
-              <br><button class="btn btn-primary btn-sm" style="margin-top: 0.75rem;" onclick="openImportModal('${esc(appState.activeClassroom)}')">📥 นำเข้ารายชื่อห้องนี้</button>
+              <br><button class="btn btn-primary btn-sm" style="margin-top: 0.75rem;" onclick="openImportModal('${escJsStr(appState.activeClassroom)}')">📥 นำเข้ารายชื่อห้องนี้</button>
             </div>
           `}
         </div>
@@ -2419,12 +2528,10 @@ async function exportReportToImage() {
   showToast('⏳ กำลังแปลงรายงานเป็นรูปภาพ...');
 
   try {
-    if (typeof html2canvas !== 'function') {
-      throw new Error('ไม่พบไลบรารี html2canvas');
-    }
+    const h2c = await loadHtml2Canvas();
 
     // เรนเดอร์เป็นภาพ Canvas ความละเอียดสูง 2x พื้นหลังขาวเสมอ
-    const canvas = await html2canvas(activeSheet, {
+    const canvas = await h2c(activeSheet, {
       scale: 2,
       useCORS: true,
       backgroundColor: '#FFFFFF',
@@ -2459,7 +2566,7 @@ function exportToCSV() {
     headerRow.push(`${a.title} (เต็ม ${a.fullScore})`);
   });
   headerRow.push('ส่งแล้วรวม', 'ค้างส่งรวม', 'คะแนนรวม');
-  csvContent += headerRow.map(h => `"${String(h).replace(/"/g, '""')}"`).join(',') + '\r\n';
+  csvContent += headerRow.map(h => `"${sanitizeCsvCell(h).replace(/"/g, '""')}"`).join(',') + '\r\n';
 
   currentStudents.forEach(st => {
     let row = [st.no, st.studentId, st.fullName, st.classroom];
@@ -2482,7 +2589,7 @@ function exportToCSV() {
     });
 
     row.push(submittedSum, pendingSum, scoreSum);
-    csvContent += row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',') + '\r\n';
+    csvContent += row.map(cell => `"${sanitizeCsvCell(cell).replace(/"/g, '""')}"`).join(',') + '\r\n';
   });
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -2494,6 +2601,7 @@ function exportToCSV() {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ----------------- View: Student Roster (จัดการรายชื่อ) -----------------
@@ -2506,7 +2614,7 @@ function renderStudents(container) {
   const classPillsHtml = currentRooms.map(c => {
     const count = appState.students.filter(s => s.classroom === c).length;
     return `
-      <button class="class-pill ${c === appState.activeClassroom ? 'active' : ''}" onclick="changeActiveClassroom('${esc(c)}')">
+      <button class="class-pill ${c === appState.activeClassroom ? 'active' : ''}" onclick="changeActiveClassroom('${escJsStr(c)}')">
         ${esc(c)} <span class="badge">${count} คน</span>
       </button>
     `;
@@ -2540,16 +2648,16 @@ function renderStudents(container) {
           </p>
         </div>
         <div class="student-header-actions">
-          <button class="btn btn-primary btn-sm" onclick="openInsertStudentModal('${esc(appState.activeClassroom)}')">
+          <button class="btn btn-primary btn-sm" onclick="openInsertStudentModal('${escJsStr(appState.activeClassroom)}')">
             ➕ แทรกนักเรียน
           </button>
-          <button class="btn btn-secondary btn-sm" onclick="openImportModal('${esc(appState.activeClassroom)}')">
+          <button class="btn btn-secondary btn-sm" onclick="openImportModal('${escJsStr(appState.activeClassroom)}')">
             📥 นำเข้า Excel
           </button>
-          <button class="btn btn-secondary btn-sm" onclick="reindexClassroomStudents('${esc(appState.activeClassroom)}')" data-tooltip="จัดเรียงเลขที่ใหม่ 1, 2, 3...">
+          <button class="btn btn-secondary btn-sm" onclick="reindexClassroomStudents('${escJsStr(appState.activeClassroom)}')" data-tooltip="จัดเรียงเลขที่ใหม่ 1, 2, 3...">
             🔢 เรียงเลขที่ใหม่
           </button>
-          <button class="btn btn-secondary btn-sm" onclick="exportClassroomTemplate('${esc(appState.activeClassroom)}')">
+          <button class="btn btn-secondary btn-sm" onclick="exportClassroomTemplate('${escJsStr(appState.activeClassroom)}')">
             📄 แม่แบบ Excel
           </button>
         </div>
@@ -2576,13 +2684,13 @@ function renderStudents(container) {
                 </td>
                 <td class="col-roster-actions" style="padding: 0.55rem 0.75rem; text-align: right; white-space: nowrap;">
                   <div class="roster-actions">
-                    <button class="btn btn-sm btn-secondary roster-act-btn" onclick="openInsertStudentModal('${esc(st.classroom)}', ${st.no + 1})" data-tooltip="แทรกนักเรียนต่อจากคนนี้">
+                    <button class="btn btn-sm btn-secondary roster-act-btn" onclick="openInsertStudentModal('${escJsStr(st.classroom)}', ${st.no + 1})" data-tooltip="แทรกนักเรียนต่อจากคนนี้">
                       ➕ <span class="desktop-only-inline">แทรกต่อ</span>
                     </button>
-                    <button class="btn btn-sm btn-secondary roster-act-btn" onclick="openEditStudentModal('${esc(st.studentId)}')">
+                    <button class="btn btn-sm btn-secondary roster-act-btn" onclick="openEditStudentModal('${escJsStr(st.studentId)}')">
                       ✏️ <span class="desktop-only-inline">แก้ไข</span>
                     </button>
-                    <button class="btn btn-sm btn-danger-soft roster-act-btn" onclick="deleteStudent('${esc(st.studentId)}')">
+                    <button class="btn btn-sm btn-danger-soft roster-act-btn" onclick="deleteStudent('${escJsStr(st.studentId)}')">
                       🗑️
                     </button>
                   </div>
@@ -2594,11 +2702,11 @@ function renderStudents(container) {
                   <div style="font-size: 2rem; margin-bottom: 0.5rem;">📂</div>
                   <div style="font-weight: 600; font-size: 1rem; margin-bottom: 0.25rem;">ยังไม่มีรายชื่อนักเรียนในห้อง ${esc(appState.activeClassroom)}</div>
                   <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">คุณครูสามารถเพิ่มนักเรียนทีละคน หรือวางข้อมูลจาก Excel ได้ทันที</p>
-                  <button class="btn btn-primary btn-sm" onclick="openInsertStudentModal('${esc(appState.activeClassroom)}', 1)">
+                  <button class="btn btn-primary btn-sm" onclick="openInsertStudentModal('${escJsStr(appState.activeClassroom)}', 1)">
                     ➕ เพิ่มนักเรียนคนแรก (เลขที่ 1)
                   </button>
                   &nbsp;
-                  <button class="btn btn-secondary btn-sm" onclick="openImportModal('${esc(appState.activeClassroom)}')">
+                  <button class="btn btn-secondary btn-sm" onclick="openImportModal('${escJsStr(appState.activeClassroom)}')">
                     📥 วางจาก Excel
                   </button>
                 </td>
@@ -2810,7 +2918,7 @@ function openEditStudentModal(studentId) {
 
         <div class="modal-footer">
           <button class="btn btn-secondary" onclick="closeModal('edit-student-modal')">ยกเลิก</button>
-          <button class="btn btn-primary" onclick="executeEditStudent('${esc(studentId)}')">✓ บันทึกการแก้ไข</button>
+          <button class="btn btn-primary" onclick="executeEditStudent('${escJsStr(studentId)}')">✓ บันทึกการแก้ไข</button>
         </div>
       </div>
     </div>
@@ -3280,8 +3388,8 @@ function openClassroomManagerModal() {
                       </td>
                       <td style="padding: 0.55rem 0.65rem; text-align: right; white-space: nowrap;">
                         <div style="display: inline-flex; gap: 0.35rem; justify-content: flex-end; align-items: center;">
-                          <button class="btn btn-sm btn-secondary" onclick="renameClassroom('${esc(c)}')" style="padding: 0.28rem 0.5rem; font-size: 0.76rem; white-space: nowrap;">✏️ เปลี่ยนชื่อ</button>
-                          <button class="btn btn-sm btn-secondary" style="color: #DC2626; padding: 0.28rem 0.5rem; font-size: 0.76rem; white-space: nowrap;" onclick="deleteClassroom('${esc(c)}')">🗑️ ลบห้อง</button>
+                          <button class="btn btn-sm btn-secondary" onclick="renameClassroom('${escJsStr(c)}')" style="padding: 0.28rem 0.5rem; font-size: 0.76rem; white-space: nowrap;">✏️ เปลี่ยนชื่อ</button>
+                          <button class="btn btn-sm btn-secondary" style="color: #DC2626; padding: 0.28rem 0.5rem; font-size: 0.76rem; white-space: nowrap;" onclick="deleteClassroom('${escJsStr(c)}')">🗑️ ลบห้อง</button>
                         </div>
                       </td>
                     </tr>
@@ -3809,15 +3917,19 @@ async function pushImportToBackend(mode, targetClass, studentsList) {
 
 function exportClassroomTemplate(className) {
   let csv = '\uFEFFเลขที่,รหัสนักเรียน,ชื่อ-นามสกุล,ห้องเรียน\r\n';
+  const safeRoomCell = sanitizeCsvCell(className).replace(/"/g, '""');
   for (let i = 1; i <= 35; i++) {
-    csv += `${i},${40000 + i},ชื่อนักเรียนตัวอย่าง ${i},${className}\r\n`;
+    csv += `${i},${40000 + i},ชื่อนักเรียนตัวอย่าง ${i},"${safeRoomCell}"\r\n`;
   }
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = `แม่แบบรายชื่อ_${className}.csv`;
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ----------------- View: Assignments Management -----------------
@@ -3882,7 +3994,7 @@ function renderAssignments(container) {
               <th style="width: 115px;">ช่วงคะแนน</th>
               <th style="width: 100px;">คะแนนเต็ม</th>
               <th style="width: 120px;">กำหนดส่ง</th>
-              <th style="width: 140px; text-align: right;">การกระทำ</th>
+              <th style="width: 235px; text-align: right;">การกระทำ</th>
             </tr>
           </thead>
           <tbody>
@@ -3900,8 +4012,9 @@ function renderAssignments(container) {
                 <td class="assign-score-cell">${a.fullScore} คะแนน</td>
                 <td class="assign-date-cell">${esc(a.dueDate || '-')}</td>
                 <td style="text-align: right; white-space: nowrap;">
-                  <button class="btn btn-sm btn-secondary" style="margin-right: 4px;" onclick="openEditAssignmentModal('${esc(a.id)}')">✏️ แก้ไข</button>
-                  <button class="btn btn-sm btn-danger-soft" onclick="deleteAssignment('${esc(a.id)}')">🗑️ ลบ</button>
+                  <button class="btn btn-sm btn-secondary" style="margin-right: 4px;" onclick="openCopyAssignmentModal('${escJsStr(a.id)}')" data-tooltip="คัดลอกภาระงานนี้ไปห้องอื่นในวิชาเดียวกัน">📋 คัดลอกไปห้องอื่น</button>
+                  <button class="btn btn-sm btn-secondary" style="margin-right: 4px;" onclick="openEditAssignmentModal('${escJsStr(a.id)}')">✏️ แก้ไข</button>
+                  <button class="btn btn-sm btn-danger-soft" onclick="deleteAssignment('${escJsStr(a.id)}')">🗑️ ลบ</button>
                 </td>
               </tr>
               `;
@@ -3930,11 +4043,14 @@ function renderAssignments(container) {
                 </span>
                 <span class="assign-m-meta">📅 ${esc(a.dueDate || '-')}</span>
               </div>
-              <div style="display: flex; gap: 4px;">
-                <button class="btn btn-sm btn-secondary" onclick="openEditAssignmentModal('${esc(a.id)}')">
+              <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                <button class="btn btn-sm btn-secondary" onclick="openCopyAssignmentModal('${escJsStr(a.id)}')">
+                  📋 คัดลอกไปห้องอื่น
+                </button>
+                <button class="btn btn-sm btn-secondary" onclick="openEditAssignmentModal('${escJsStr(a.id)}')">
                   ✏️ แก้ไข
                 </button>
-                <button class="btn btn-sm btn-danger-soft assign-m-del-btn" onclick="deleteAssignment('${esc(a.id)}')">
+                <button class="btn btn-sm btn-danger-soft assign-m-del-btn" onclick="deleteAssignment('${escJsStr(a.id)}')">
                   🗑️ ลบ
                 </button>
               </div>
@@ -4084,7 +4200,7 @@ function openEditAssignmentModal(assignmentId) {
 
         <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; border-top: 1px solid var(--border-light); padding-top: 0.75rem;">
           <button type="button" class="btn btn-secondary" onclick="closeModal('${modalId}')">ยกเลิก</button>
-          <button type="button" class="btn btn-primary" onclick="handleSaveEditAssignment('${esc(assign.id)}')">💾 บันทึกการแก้ไข</button>
+          <button type="button" class="btn btn-primary" onclick="handleSaveEditAssignment('${escJsStr(assign.id)}')">💾 บันทึกการแก้ไข</button>
         </div>
       </div>
     </div>
@@ -4264,7 +4380,7 @@ function renderSettings(container) {
                     ` : assignedRooms.map(room => `
                       <span class="sub-taught-chip" data-room="${esc(room)}">
                         <span>✓ ${esc(room)}</span>
-                        <span class="chip-del" onclick="removeRoomFromSubject(${idx}, '${esc(room)}')">✕</span>
+                        <span class="chip-del" onclick="removeRoomFromSubject(${idx}, '${escJsStr(room)}')">✕</span>
                       </span>
                     `).join('')}
                   </div>
@@ -4378,8 +4494,9 @@ function renderSettings(container) {
 }
 
 async function openSpreadsheetInGoogleDrive() {
-  if (appState.settings && appState.settings.spreadsheetUrl && appState.settings.spreadsheetUrl.trim() !== '') {
-    window.open(appState.settings.spreadsheetUrl, '_blank', 'noopener,noreferrer');
+  const existingUrl = (appState.settings && appState.settings.spreadsheetUrl) ? appState.settings.spreadsheetUrl.trim() : '';
+  if (existingUrl && isValidSpreadsheetUrl(existingUrl)) {
+    window.open(existingUrl, '_blank', 'noopener,noreferrer');
     return;
   }
 
@@ -4390,8 +4507,9 @@ async function openSpreadsheetInGoogleDrive() {
 
   showToast('⏳ กำลังดึงลิงก์ Google Sheets ของคุณครู...');
   const success = await pullFromGoogleSheets(true);
-  if (success && appState.settings && appState.settings.spreadsheetUrl && appState.settings.spreadsheetUrl.trim() !== '') {
-    window.open(appState.settings.spreadsheetUrl, '_blank', 'noopener,noreferrer');
+  const pulledUrl = (appState.settings && appState.settings.spreadsheetUrl) ? appState.settings.spreadsheetUrl.trim() : '';
+  if (success && pulledUrl && isValidSpreadsheetUrl(pulledUrl)) {
+    window.open(pulledUrl, '_blank', 'noopener,noreferrer');
   } else {
     promptForSpreadsheetUrl();
   }
@@ -4440,16 +4558,21 @@ function promptForSpreadsheetUrl() {
 
 function saveAndOpenSpreadsheetUrl(modalId) {
   const inp = document.getElementById('manual-sheet-url');
-  const url = inp ? inp.value.trim() : '';
-  if (url) {
-    appState.settings.spreadsheetUrl = url;
-    saveLocalState();
-    closeModal(modalId);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    showToast('✓ บันทึกลิงก์ Google Sheet เรียบร้อยแล้ว');
-  } else {
+  const rawUrl = inp ? inp.value.trim() : '';
+  const url = normalizeSpreadsheetUrl(rawUrl);
+  if (!url) {
     showToast('⚠️ กรุณาระบุลิงก์ Google Sheet');
+    return;
   }
+  if (!isValidSpreadsheetUrl(url)) {
+    showToast('⚠️ ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://docs.google.com/spreadsheets/ เท่านั้น');
+    return;
+  }
+  appState.settings.spreadsheetUrl = url;
+  saveLocalState();
+  closeModal(modalId);
+  window.open(url, '_blank', 'noopener,noreferrer');
+  showToast('✓ บันทึกลิงก์ Google Sheet เรียบร้อยแล้ว');
 }
 
 function toggleTokenVisibility() {
@@ -4501,7 +4624,7 @@ function openAddSubjectModal() {
             </label>
             <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;" id="new-sub-level-pills">
               ${commonLevels.map((lvl) => `
-                <button type="button" class="pill-btn ${lvl === 'ม.1' ? 'active' : ''}" style="font-size: 0.8rem; padding: 0.25rem 0.6rem;" onclick="selectNewSubLevel('${esc(lvl)}', this)">
+                <button type="button" class="pill-btn ${lvl === 'ม.1' ? 'active' : ''}" style="font-size: 0.8rem; padding: 0.25rem 0.6rem;" onclick="selectNewSubLevel('${escJsStr(lvl)}', this)">
                   ${esc(lvl)}
                 </button>
               `).join('')}
@@ -4787,7 +4910,7 @@ function openManageSubjectRoomsModal(subIdx) {
             ` : currentRooms.map(r => `
               <span class="sub-taught-chip" data-room="${esc(r)}">
                 <span>✓ ${esc(r)}</span>
-                <span class="chip-del" onclick="handleRemoveSingleRoomFromSubjectModal(${subIdx}, '${esc(r)}')">✕</span>
+                <span class="chip-del" onclick="handleRemoveSingleRoomFromSubjectModal(${subIdx}, '${escJsStr(r)}')">✕</span>
               </span>
             `).join('')}
           </div>
@@ -4829,7 +4952,7 @@ function openManageSubjectRoomsModal(subIdx) {
             </div>
             <div style="display: flex; gap: 0.3rem; flex-wrap: wrap; max-height: 85px; overflow-y: auto;">
               ${sameLevelOtherRooms.map(r => `
-                <button type="button" class="pill-btn" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;" onclick="handleAddExistingRoomToSubject(${subIdx}, '${esc(r)}')">
+                <button type="button" class="pill-btn" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;" onclick="handleAddExistingRoomToSubject(${subIdx}, '${escJsStr(r)}')">
                   + ${esc(r)}
                 </button>
               `).join('')}
@@ -5107,14 +5230,18 @@ function showGasTroubleshootModal(title = 'ไม่สามารถเชื�
 
 function testOpenGasInNewTab(action = 'ping') {
   const url = (appState.settings && appState.settings.gasUrl) ? appState.settings.gasUrl.trim() : '';
-  if (url) {
-    const separator = url.includes('?') ? '&' : '?';
-    const tokenParam = (action !== 'ping' && appState.settings.apiToken) ? `&token=${encodeURIComponent(appState.settings.apiToken)}` : '';
-    const testUrl = `${url}${separator}action=${action}${tokenParam}`;
-    window.open(testUrl, '_blank', 'noopener,noreferrer');
-  } else {
+  if (!url) {
     showToast('ยังไม่ได้ระบุ Web App URL');
+    return;
   }
+  if (!isValidGasUrl(url)) {
+    showToast('⚠️ Web App URL ไม่ถูกต้อง (ต้องเป็น https://script.google.com/macros/s/... เท่านั้น)');
+    return;
+  }
+  const separator = url.includes('?') ? '&' : '?';
+  const tokenParam = (action !== 'ping' && appState.settings.apiToken) ? `&token=${encodeURIComponent(appState.settings.apiToken)}` : '';
+  const testUrl = `${url}${separator}action=${encodeURIComponent(action)}${tokenParam}`;
+  window.open(testUrl, '_blank', 'noopener,noreferrer');
 }
 
 window.testOpenGasInNewTab = testOpenGasInNewTab;
@@ -5138,6 +5265,15 @@ async function saveSettings() {
 
   const inputGasUrl = normalizeGasUrl(rawGasUrl);
   const inputSheetUrl = normalizeSpreadsheetUrl(rawSheetUrl);
+
+  if (inputGasUrl && !isValidGasUrl(inputGasUrl)) {
+    showToast('⚠️ Web App URL ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://script.google.com/macros/s/ เท่านั้น');
+    return;
+  }
+  if (inputSheetUrl && !isValidSpreadsheetUrl(inputSheetUrl)) {
+    showToast('⚠️ Spreadsheet URL ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://docs.google.com/spreadsheets/ เท่านั้น');
+    return;
+  }
 
   // อัปเดตกลับไปที่ช่อง Input บนหน้าจอทันที
   if (document.getElementById('cfg-gas-url')) document.getElementById('cfg-gas-url').value = inputGasUrl;
@@ -5263,7 +5399,7 @@ function handleModalSubBatchPrefixChange(subIdx, prefix) {
         </div>
         <div style="display: flex; gap: 0.3rem; flex-wrap: wrap; max-height: 85px; overflow-y: auto;">
           ${sameLevel.map(r => `
-            <button type="button" class="pill-btn" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;" onclick="handleAddExistingRoomToSubject(${subIdx}, '${esc(r)}')">
+            <button type="button" class="pill-btn" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;" onclick="handleAddExistingRoomToSubject(${subIdx}, '${escJsStr(r)}')">
               + ${esc(r)}
             </button>
           `).join('')}
@@ -5358,6 +5494,9 @@ async function pullFromGoogleSheets(isManual = false) {
  * เพื่อป้องกันปัญหา Google Multi-Account Cookie Confusion ที่ทำให้เกิด TypeError: Failed to fetch
  */
 async function gasFetch(url, options = {}) {
+  if (!isValidGasUrl(url)) {
+    throw new Error('Web App URL ไม่ถูกต้อง (อนุญาตเฉพาะ https://script.google.com/macros/s/... หรือ https://script.googleusercontent.com/...)');
+  }
   const defaults = {
     mode: 'cors',
     credentials: 'omit',
@@ -5410,6 +5549,9 @@ async function gasPostJson(url, payload) {
  * ทำงานได้ 100% แม้เบราว์เซอร์จะบล็อก CORS หรือมีบัญชี Google ซ้อนกันหลายบัญชี
  */
 function fetchGasJsonp(url, timeoutMs = 15000) {
+  if (!isValidGasUrl(url)) {
+    return Promise.reject(new Error('Web App URL ไม่ถูกต้อง (อนุญาตเฉพาะ https://script.google.com/macros/s/... หรือ https://script.googleusercontent.com/...)'));
+  }
   return new Promise((resolve, reject) => {
     const cbName = 'gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
     const script = document.createElement('script');
@@ -5450,38 +5592,54 @@ async function continuePullFromGoogleSheets(isManual) {
   updateSyncIndicator('syncing');
 
   try {
+    const baseGasUrl = (appState.settings.gasUrl || '').trim();
+    if (!isValidGasUrl(baseGasUrl)) {
+      throw new Error('Web App URL ไม่ถูกต้อง (ต้องเป็น https://script.google.com/macros/s/... เท่านั้น)');
+    }
     const tokenParam = appState.settings.apiToken ? `&token=${encodeURIComponent(appState.settings.apiToken)}` : '';
-    const baseGasUrl = appState.settings.gasUrl.trim();
     const separator = baseGasUrl.includes('?') ? '&' : '?';
     const fetchUrl = `${baseGasUrl}${separator}action=getInitialData${tokenParam}`;
 
     let json = null;
 
-    // 1. ลองดึงข้อมูลด้วย gasFetch (credentials: 'omit', redirect: 'follow')
+    // 1. ลองดึงข้อมูลด้วย POST ก่อน (ส่ง token ใน JSON body ปลอดภัยกว่า query string)
     try {
-      const res = await gasFetch(fetchUrl, { method: 'GET' });
-      if (!res.ok) {
-        throw new Error(`Google Apps Script ส่งรหัสข้อผิดพลาด HTTP ${res.status}: ${res.statusText}`);
+      json = await gasPostJson(baseGasUrl, {
+        action: 'getInitialData',
+        token: appState.settings.apiToken || ''
+      });
+    } catch (postErr) {
+      const postMsg = String((postErr && postErr.message) || '');
+      if (/Unauthorized|รหัสความปลอดภัย|รหัสผ่าน|ยังไม่ได้รับอนุญาต|สิทธิ์การใช้งาน|License|หมดอายุ/i.test(postMsg)) {
+        throw postErr;
       }
-      const rawText = await res.text();
+      console.warn('[Sync Info] POST getInitialData unavailable or failed, falling back to GET:', postMsg);
+      // 2. Fallback ไปใช้ GET (gasFetch -> JSONP) เพื่อรองรับชีท GAS เวอร์ชันเก่าของครูท่านอื่น 100%
       try {
-        json = JSON.parse(rawText);
-      } catch (parseErr) {
-        if (rawText.includes('ไม่พบเพจ') || rawText.includes('Page Not Found') || rawText.includes('404')) {
-          throw new Error('Google แจ้งเตือน "ไม่พบเพจ (HTTP 404)": URL ไม่ถูกต้อง หรือนโยบายอีเมลโรงเรียน/องค์กรบล็อกการเปิดเผยเว็บแอปภายนอก');
+        const res = await gasFetch(fetchUrl, { method: 'GET' });
+        if (!res.ok) {
+          throw new Error(`Google Apps Script ส่งรหัสข้อผิดพลาด HTTP ${res.status}: ${res.statusText}`);
         }
-        throw new Error(`Google ส่งผลลัพธ์เป็นหน้าเว็บ HTML แทนที่จะเป็นข้อมูล JSON: "${rawText.slice(0, 80).replace(/\s+/g, ' ')}..."`);
-      }
-    } catch (fetchErr) {
-      console.warn('[Sync Warning] gasFetch failed, attempting JSONP fallback...', fetchErr);
-      // 2. หาก fetch ล้มเหลวจาก CORS / Multi-Account bug ให้ Fallback ไปใช้ JSONP อัตโนมัติทันที!
-      try {
-        showToast('🔄 กำลังสลับไปใช้ช่องทางสำรอง (JSONP) เพื่อทะลุการบล็อก CORS...');
-        json = await fetchGasJsonp(fetchUrl);
-        console.log('[Sync Success] JSONP fallback succeeded!');
-      } catch (jsonpErr) {
-        console.error('[Sync Error] Both gasFetch and JSONP failed:', fetchErr, jsonpErr);
-        throw new Error(`เบราว์เซอร์ถูกบล็อกการเชื่อมต่อ (${fetchErr.name || 'CORS Error'}: ${fetchErr.message || 'Failed to fetch'})`);
+        const rawText = await res.text();
+        try {
+          json = JSON.parse(rawText);
+        } catch (parseErr) {
+          if (rawText.includes('ไม่พบเพจ') || rawText.includes('Page Not Found') || rawText.includes('404')) {
+            throw new Error('Google แจ้งเตือน "ไม่พบเพจ (HTTP 404)": URL ไม่ถูกต้อง หรือนโยบายอีเมลโรงเรียน/องค์กรบล็อกการเปิดเผยเว็บแอปภายนอก');
+          }
+          throw new Error(`Google ส่งผลลัพธ์เป็นหน้าเว็บ HTML แทนที่จะเป็นข้อมูล JSON: "${rawText.slice(0, 80).replace(/\s+/g, ' ')}..."`);
+        }
+      } catch (fetchErr) {
+        console.warn('[Sync Warning] gasFetch failed, attempting JSONP fallback...', fetchErr);
+        // 3. หาก fetch ล้มเหลวจาก CORS / Multi-Account bug ให้ Fallback ไปใช้ JSONP อัตโนมัติทันที!
+        try {
+          showToast('🔄 กำลังสลับไปใช้ช่องทางสำรอง (JSONP) เพื่อทะลุการบล็อก CORS...');
+          json = await fetchGasJsonp(fetchUrl);
+          console.log('[Sync Success] JSONP fallback succeeded!');
+        } catch (jsonpErr) {
+          console.error('[Sync Error] POST, GET gasFetch, and JSONP all failed:', postErr, fetchErr, jsonpErr);
+          throw new Error(`เบราว์เซอร์ถูกบล็อกการเชื่อมต่อ (${fetchErr.name || 'CORS Error'}: ${fetchErr.message || 'Failed to fetch'})`);
+        }
       }
     }
 
@@ -5519,7 +5677,9 @@ async function continuePullFromGoogleSheets(isManual) {
         appState.settings.subjects = data.subjects;
       }
       if (data.settings) {
-        if (data.settings.spreadsheetUrl) appState.settings.spreadsheetUrl = data.settings.spreadsheetUrl;
+        if (data.settings.spreadsheetUrl && isValidSpreadsheetUrl(data.settings.spreadsheetUrl)) {
+          appState.settings.spreadsheetUrl = data.settings.spreadsheetUrl;
+        }
         if (data.settings.schoolName !== undefined) appState.settings.schoolName = data.settings.schoolName;
         if (data.settings.teacherName !== undefined) appState.settings.teacherName = data.settings.teacherName;
         if (data.settings.academicYear !== undefined) appState.settings.academicYear = data.settings.academicYear;
@@ -6578,8 +6738,12 @@ function renderGradebook(container) {
     tableRowsHtml = students.map((s, idx) => {
       const rec = getOrCreateGradeRecord(s);
       const warn = getGradebookRowWarning(rec, appState.activeSubject, appState.activeClassroom, String(s.studentId), roomAssignments);
+      const sidJs = escJsStr(s.studentId);
+      const gbSearchHaystack = `${s.no || idx + 1} ${s.studentId} ${s.fullName}`.toLowerCase();
+      const gbQuery = (appState.gradebookSearchQuery || '').trim().toLowerCase();
+      const isHiddenBySearch = gbQuery && !gbSearchHaystack.includes(gbQuery);
       return `
-        <tr id="gb-row-${esc(s.studentId)}">
+        <tr id="gb-row-${esc(s.studentId)}" data-search="${esc(gbSearchHaystack)}" style="${isHiddenBySearch ? 'display: none;' : ''}">
           <!-- ข้อมูลนักเรียน (Sticky) -->
           <td class="gb-sticky-no">${esc(s.no || idx + 1)}</td>
           <td class="gb-sticky-id">${esc(s.studentId)}</td>
@@ -6598,7 +6762,7 @@ function renderGradebook(container) {
               value="${rec.attPre}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'attPre')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'attPre', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'attPre', this.value)" 
               >
           </td>
           <td>
@@ -6608,7 +6772,7 @@ function renderGradebook(container) {
               value="${rec.workPre}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'workPre')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'workPre', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'workPre', this.value)" 
               >
           </td>
           <td class="td-calc gb-sum-pre">${rec.sumPre}</td>
@@ -6621,7 +6785,7 @@ function renderGradebook(container) {
               value="${rec.midRaw}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'midRaw')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'midRaw', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'midRaw', this.value)" 
               >
           </td>
           <td>
@@ -6631,7 +6795,7 @@ function renderGradebook(container) {
               value="${rec.midHelp || 0}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'midHelp')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'midHelp', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'midHelp', this.value)" 
               >
           </td>
           <td class="td-calc gb-mid-score" style="color: #92400E; font-weight: 700;">${rec.midScore}</td>
@@ -6644,7 +6808,7 @@ function renderGradebook(container) {
               value="${rec.attPost}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'attPost')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'attPost', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'attPost', this.value)" 
               >
           </td>
           <td>
@@ -6654,7 +6818,7 @@ function renderGradebook(container) {
               value="${rec.workPost}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'workPost')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'workPost', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'workPost', this.value)" 
               >
           </td>
           <td class="td-calc gb-sum-post">${rec.sumPost}</td>
@@ -6670,7 +6834,7 @@ function renderGradebook(container) {
               value="${rec.finalRaw}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'finalRaw')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'finalRaw', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'finalRaw', this.value)" 
               >
           </td>
           <td>
@@ -6680,7 +6844,7 @@ function renderGradebook(container) {
               value="${rec.finalHelp || 0}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'finalHelp')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'finalHelp', this.value)" 
+              onchange="updateGradebookCell('${sidJs}', 'finalHelp', this.value)" 
               >
           </td>
           <td class="td-calc gb-final-score" style="color: #6B21A8; font-weight: 700;">${rec.finalScore}</td>
@@ -6690,13 +6854,13 @@ function renderGradebook(container) {
 
           <!-- ผลการเรียน, สถานะ SGS & หมายเหตุ -->
           <td class="td-grade-val">
-            <span class="gb-grade-val ${getGradeBadgeClass(rec.grade)}">${rec.grade}</span>
+            <span class="gb-grade-val ${getGradeBadgeClass(rec.grade)}">${esc(rec.grade)}</span>
           </td>
           <td class="td-sgs-cell">
             <select class="gb-sgs-select ${(rec.sgsStatus && rec.sgsStatus !== 'ปกติ') ? 'is-special' : ''}"
               data-sid="${esc(s.studentId)}"
               aria-label="สถานะ SGS"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'sgsStatus', this.value)">
+              onchange="updateGradebookCell('${sidJs}', 'sgsStatus', this.value)">
               ${SGS_STATUS_OPTIONS.map(opt => `<option value="${opt}" ${(rec.sgsStatus || 'ปกติ') === opt ? 'selected' : ''}>${opt}</option>`).join('')}
             </select>
           </td>
@@ -6708,7 +6872,7 @@ function renderGradebook(container) {
               placeholder="" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'note')"
-              onchange="updateGradebookCell('${esc(s.studentId)}', 'note', this.value)"
+              onchange="updateGradebookCell('${sidJs}', 'note', this.value)"
               >
           </td>
         </tr>
@@ -6738,6 +6902,16 @@ function renderGradebook(container) {
           <span class="ratio-pill-hint">
             ${is8020 ? 'ระหว่าง 80 + ปลาย 20' : 'ระหว่าง 70 + ปลาย 30'}
           </span>
+          <div class="quick-search-box gb-search-box">
+            <span class="quick-search-icon" aria-hidden="true">🔍</span>
+            <input type="search" id="gradebook-student-search" class="quick-search-input"
+              placeholder="ค้นหาเลขที่ / รหัส / ชื่อ..."
+              value="${esc(appState.gradebookSearchQuery || '')}"
+              oninput="handleGradebookSearch(this.value)"
+              onkeydown="if (event.key === 'Enter') { event.preventDefault(); jumpToFirstGradebookMatch(); }"
+              aria-label="ค้นหานักเรียนในทะเบียนคะแนน">
+            <span class="quick-search-count" id="gradebook-search-count"></span>
+          </div>
         </div>
 
         <div class="gb-action-btn-group">
@@ -6799,7 +6973,12 @@ function renderGradebook(container) {
               <th class="gb-sticky-name">ชื่อ - สกุล</th>
 
               <!-- ก่อนกลางภาค -->
-              <th>มา (10)</th>
+              <th>
+                <div class="gb-th-att-wrap">
+                  <span>มา (10)</span>
+                  <button type="button" class="gb-bulk-att-btn" onclick="openBulkFillAttendanceModal('attPre')" data-tooltip="กรอกคะแนนมาเรียนก่อนกลางภาคทั้งห้อง">กรอกทั้งห้อง</button>
+                </div>
+              </th>
               <th>งาน</th>
               <th style="font-weight: 700;">รวม</th>
 
@@ -6809,7 +6988,12 @@ function renderGradebook(container) {
               <th style="font-weight: 700;">สรุปกลาง</th>
 
               <!-- หลังกลางภาค -->
-              <th>มา (10)</th>
+              <th>
+                <div class="gb-th-att-wrap">
+                  <span>มา (10)</span>
+                  <button type="button" class="gb-bulk-att-btn" onclick="openBulkFillAttendanceModal('attPost')" data-tooltip="กรอกคะแนนมาเรียนหลังกลางภาคทั้งห้อง">กรอกทั้งห้อง</button>
+                </div>
+              </th>
               <th>งาน</th>
               <th style="font-weight: 700;">รวม</th>
 
@@ -7001,7 +7185,7 @@ function exportGradebookSGS() {
     const rec = getOrCreateGradeRecord(s);
     rows.push([
       rec.no || s.no,
-      `="${rec.studentId}"`,
+      rec.studentId,
       rec.fullName,
       room,
       subj.code,
@@ -7028,8 +7212,8 @@ function exportGradebookSGS() {
 
   const csvContent = '\uFEFF' + rows.map(r => 
     r.map(cell => {
-      let str = String(cell === null || cell === undefined ? '' : cell);
-      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+      let str = sanitizeCsvCell(cell);
+      if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
         str = '"' + str.replace(/"/g, '""') + '"';
       }
       return str;
@@ -7044,7 +7228,7 @@ function exportGradebookSGS() {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast('📥 ส่งออกไฟล์คะแนน SGS เรียบร้อยแล้ว');
 }
 
@@ -7356,3 +7540,323 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
 });
+
+// ==========================================================================
+// 🚀 Teacher Workflow Upgrades (P2):
+//    1) Quick Student Search (Grading & Gradebook)
+//    2) Copy Assignment to Other Rooms
+//    3) Bulk-Fill Attendance Column (attPre / attPost)
+// ==========================================================================
+
+function handleGradingSearch(query) {
+  appState.gradingSearchQuery = query || '';
+  const q = appState.gradingSearchQuery.trim().toLowerCase();
+  const rows = document.querySelectorAll('.student-list .student-row[data-search]');
+  let visibleCount = 0;
+  rows.forEach(row => {
+    const hay = row.getAttribute('data-search') || '';
+    const match = !q || hay.includes(q);
+    row.style.display = match ? '' : 'none';
+    if (match) visibleCount++;
+  });
+  const countEl = document.getElementById('grading-search-count');
+  if (countEl) {
+    countEl.textContent = q ? `${visibleCount}/${rows.length}` : '';
+  }
+}
+
+function jumpToFirstGradingMatch() {
+  const firstVisible = Array.from(document.querySelectorAll('.student-list .student-row[data-search]'))
+    .find(r => r.style.display !== 'none');
+  if (!firstVisible) {
+    showToast('ไม่พบนักเรียนที่ตรงกับคำค้นหา');
+    return;
+  }
+  const sid = firstVisible.getAttribute('data-sid');
+  firstVisible.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (sid && typeof selectStudent === 'function') {
+    selectStudent(sid);
+  }
+}
+
+function handleGradebookSearch(query) {
+  appState.gradebookSearchQuery = query || '';
+  const q = appState.gradebookSearchQuery.trim().toLowerCase();
+  const rows = document.querySelectorAll('.gb-table tbody tr[data-search]');
+  let visibleCount = 0;
+  rows.forEach(row => {
+    const hay = row.getAttribute('data-search') || '';
+    const match = !q || hay.includes(q);
+    row.style.display = match ? '' : 'none';
+    if (match) visibleCount++;
+  });
+  const countEl = document.getElementById('gradebook-search-count');
+  if (countEl) {
+    countEl.textContent = q ? `${visibleCount}/${rows.length}` : '';
+  }
+}
+
+function jumpToFirstGradebookMatch() {
+  const firstVisible = Array.from(document.querySelectorAll('.gb-table tbody tr[data-search]'))
+    .find(r => r.style.display !== 'none');
+  if (!firstVisible) {
+    showToast('ไม่พบนักเรียนที่ตรงกับคำค้นหา');
+    return;
+  }
+  firstVisible.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const firstInput = firstVisible.querySelector('.gb-score-input');
+  if (firstInput && !gbfEnabled) {
+    firstInput.focus();
+  }
+}
+
+function openCopyAssignmentModal(assignId) {
+  const assign = (appState.assignments || []).find(a => a.id === assignId);
+  if (!assign) return;
+
+  const subjCode = assign.subject || appState.activeSubject;
+  const allRooms = getClassroomsForSubject(subjCode);
+  const otherRooms = allRooms.filter(r => r !== assign.classroom);
+
+  if (otherRooms.length === 0) {
+    showToast('⚠️ วิชานี้มีเพียงห้องเดียว กรุณาเพิ่มห้องเรียนในแท็บตั้งค่าก่อน');
+    return;
+  }
+
+  const period = getAssignmentPeriod(assign);
+  const periodLabel = period === 'post' ? '🌅 หลังกลางภาค' : '🌤️ ก่อนกลางภาค';
+  const modalId = 'copy-assignment-modal';
+  closeModal(modalId);
+
+  const roomItemsHtml = otherRooms.map((room, i) => {
+    const alreadyExists = (appState.assignments || []).some(a =>
+      (a.subject || appState.activeSubject) === subjCode &&
+      a.classroom === room &&
+      String(a.title || '').trim() === String(assign.title || '').trim()
+    );
+    return `
+      <label class="copy-room-option ${alreadyExists ? 'is-dup' : ''}">
+        <input type="checkbox" class="copy-assign-room-cb" value="${esc(room)}" ${alreadyExists ? '' : 'checked'}>
+        <span class="copy-room-name">${esc(room)}</span>
+        ${alreadyExists ? '<span class="copy-room-dup-badge">มีชื่องานนี้แล้ว</span>' : ''}
+      </label>
+    `;
+  }).join('');
+
+  const modalHtml = `
+    <div class="modal-overlay" id="${modalId}" style="z-index: 10500; display: flex; align-items: center; justify-content: center; padding: 1rem;">
+      <div class="modal-card" style="max-width: 460px; width: 100%; border-radius: var(--radius-lg); padding: 1.35rem 1.45rem; background: var(--bg-surface); border: 1px solid var(--border-light); box-shadow: var(--shadow-lg); text-align: left;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.9rem; border-bottom: 1px solid var(--border-light); padding-bottom: 0.7rem;">
+          <div style="display: flex; align-items: center; gap: 0.55rem;">
+            <span style="font-size: 1.35rem;">📋</span>
+            <div>
+              <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--text-main);">คัดลอกภาระงานไปห้องอื่น</h3>
+              <div style="font-size: 0.78rem; color: var(--text-secondary);">วิชา ${esc(subjCode)} • จากห้อง ${esc(assign.classroom)}</div>
+            </div>
+          </div>
+          <button type="button" style="border: none; background: transparent; font-size: 1.25rem; cursor: pointer; color: var(--text-muted);" onclick="closeModal('${modalId}')">✕</button>
+        </div>
+
+        <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 0.75rem 0.9rem; margin-bottom: 0.95rem; font-size: 0.85rem;">
+          <div style="font-weight: 700; color: var(--text-main); margin-bottom: 0.25rem;">${esc(assign.title)}</div>
+          <div style="color: var(--text-secondary); font-size: 0.78rem; display: flex; gap: 0.65rem; flex-wrap: wrap;">
+            <span>🎯 เต็ม ${assign.fullScore} คะแนน</span>
+            <span>${periodLabel}</span>
+            <span>📅 ${esc(assign.dueDate || 'ไม่ระบุกำหนดส่ง')}</span>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+          <span style="font-size: 0.82rem; font-weight: 600; color: var(--text-main);">เลือกห้องเรียนปลายทาง:</span>
+          <label style="font-size: 0.78rem; color: var(--primary); cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;">
+            <input type="checkbox" onchange="toggleAllCopyAssignRooms(this.checked)"> เลือกทั้งหมด
+          </label>
+        </div>
+
+        <div class="copy-room-grid">
+          ${roomItemsHtml}
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-light);">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('${modalId}')">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="executeCopyAssignmentToRooms('${escJsStr(assign.id)}', '${modalId}')">📋 คัดลอกไปยังห้องที่เลือก</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+}
+
+function toggleAllCopyAssignRooms(checked) {
+  document.querySelectorAll('.copy-assign-room-cb').forEach(cb => {
+    cb.checked = !!checked;
+  });
+}
+
+function executeCopyAssignmentToRooms(assignId, modalId) {
+  const assign = (appState.assignments || []).find(a => a.id === assignId);
+  if (!assign) {
+    closeModal(modalId);
+    return;
+  }
+
+  const selectedRooms = Array.from(document.querySelectorAll('.copy-assign-room-cb:checked'))
+    .map(cb => cb.value)
+    .filter(Boolean);
+
+  if (selectedRooms.length === 0) {
+    showToast('⚠️ กรุณาเลือกอย่างน้อย 1 ห้องเรียน');
+    return;
+  }
+
+  let maxNum = Number(appState.settings && appState.settings.lastAssignmentSeq) || 0;
+  (appState.assignments || []).forEach(a => {
+    const m = String(a.id || '').match(/^A(\d+)$/i);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+  Object.keys(appState.submissions || {}).forEach(k => {
+    const m = k.match(/^A(\d+)_/i);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+
+  if (!appState.settings) appState.settings = {};
+  const subjCode = assign.subject || appState.activeSubject;
+  const period = getAssignmentPeriod(assign);
+
+  selectedRooms.forEach(targetRoom => {
+    maxNum += 1;
+    const newId = 'A' + (maxNum < 10 ? '0' + maxNum : maxNum);
+    appState.assignments.push({
+      id: newId,
+      title: assign.title,
+      fullScore: assign.fullScore,
+      dueDate: assign.dueDate || '',
+      subject: subjCode,
+      classroom: targetRoom,
+      period: period
+    });
+  });
+
+  appState.settings.lastAssignmentSeq = maxNum;
+  syncAssignmentPeriodSettings();
+  appState.isDirty = true;
+  saveLocalState();
+  scheduleAutoSync('full');
+  closeModal(modalId);
+  showToast(`✓ คัดลอกงาน "${assign.title}" ไปยัง ${selectedRooms.length} ห้องเรียบร้อยแล้ว`);
+}
+
+function openBulkFillAttendanceModal(field) {
+  if (field !== 'attPre' && field !== 'attPost') return;
+  const students = getFilteredStudents();
+  if (students.length === 0) {
+    showToast('⚠️ ไม่มีรายชื่อนักเรียนในห้องนี้');
+    return;
+  }
+
+  const label = field === 'attPre' ? 'มาเรียน (ก่อนกลางภาค)' : 'มาเรียน (หลังกลางภาค)';
+  const modalId = 'bulk-fill-att-modal';
+  closeModal(modalId);
+
+  const modalHtml = `
+    <div class="modal-overlay" id="${modalId}" style="z-index: 10500; display: flex; align-items: center; justify-content: center; padding: 1rem;">
+      <div class="modal-card" style="max-width: 400px; width: 100%; border-radius: var(--radius-lg); padding: 1.35rem 1.45rem; background: var(--bg-surface); border: 1px solid var(--border-light); box-shadow: var(--shadow-lg); text-align: left;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.9rem; border-bottom: 1px solid var(--border-light); padding-bottom: 0.65rem;">
+          <div>
+            <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--text-main);">⚡ กรอกคะแนน${label}ทั้งห้อง</h3>
+            <div style="font-size: 0.78rem; color: var(--text-secondary);">ห้อง ${esc(appState.activeClassroom)} (${students.length} คน)</div>
+          </div>
+          <button type="button" style="border: none; background: transparent; font-size: 1.25rem; cursor: pointer; color: var(--text-muted);" onclick="closeModal('${modalId}')">✕</button>
+        </div>
+
+        <div style="margin-bottom: 0.85rem;">
+          <label for="bulk-att-score-input" style="display: block; font-size: 0.84rem; font-weight: 600; color: var(--text-main); margin-bottom: 0.4rem;">
+            คะแนนที่ต้องการกรอก (0 – 10):
+          </label>
+          <input type="number" id="bulk-att-score-input" class="form-input" value="10" min="0" max="10" step="0.5" style="width: 100%; font-size: 1.05rem; font-weight: 700; text-align: center;">
+          <div style="display: flex; gap: 0.4rem; margin-top: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="pill-btn" onclick="setBulkAttPreset(10)">🌟 เต็ม 10</button>
+            <button type="button" class="pill-btn" onclick="setBulkAttPreset(9)">9</button>
+            <button type="button" class="pill-btn" onclick="setBulkAttPreset(8)">8</button>
+            <button type="button" class="pill-btn" onclick="setBulkAttPreset(0)">0 (ล้าง)</button>
+          </div>
+        </div>
+
+        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 1rem;">
+          <input type="checkbox" id="bulk-att-only-empty">
+          <span>กรอกเฉพาะช่องที่ยังเป็น 0 หรือว่าง (ไม่ทับคะแนนที่กรอกแล้ว)</span>
+        </label>
+
+        <div style="display: flex; justify-content: flex-end; gap: 0.6rem; padding-top: 0.7rem; border-top: 1px solid var(--border-light);">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('${modalId}')">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="executeBulkFillAttendance('${field}', '${modalId}')">✓ กรอกทั้งห้อง</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+  setTimeout(() => {
+    const inp = document.getElementById('bulk-att-score-input');
+    if (inp) { inp.focus(); inp.select(); }
+  }, 50);
+}
+
+function setBulkAttPreset(val) {
+  const inp = document.getElementById('bulk-att-score-input');
+  if (inp) inp.value = val;
+}
+
+function executeBulkFillAttendance(field, modalId) {
+  if (field !== 'attPre' && field !== 'attPost') return;
+  const inp = document.getElementById('bulk-att-score-input');
+  const onlyEmptyEl = document.getElementById('bulk-att-only-empty');
+  const rawVal = inp ? Number(inp.value) : 10;
+  if (isNaN(rawVal) || rawVal < 0 || rawVal > 10) {
+    showToast('⚠️ กรุณาระบุคะแนนระหว่าง 0 ถึง 10');
+    return;
+  }
+
+  const onlyEmpty = !!(onlyEmptyEl && onlyEmptyEl.checked);
+  const students = getFilteredStudents();
+  createStateSnapshot(`bulk_fill_${field}_${appState.activeClassroom}`);
+
+  let updatedCount = 0;
+  students.forEach(s => {
+    const rec = getOrCreateGradeRecord(s);
+    const curVal = Number(rec[field] || 0);
+    if (onlyEmpty && curVal > 0) return;
+    rec[field] = rawVal;
+    const key = `${appState.activeSubject}_${appState.activeClassroom}_${String(s.studentId)}`;
+    appState.gradebook[key] = calculateGradeRecord(rec);
+    updatedCount++;
+  });
+
+  appState.isDirty = true;
+  saveLocalState();
+  updateSyncIndicator('dirty');
+  scheduleAutoSync('gradebook');
+  closeModal(modalId);
+  renderGradebook(document.getElementById('app-view-container'));
+
+  const label = field === 'attPre' ? 'มา (ก่อนกลาง)' : 'มา (หลังกลาง)';
+  showToast(`✓ กรอกคะแนน ${label} = ${rawVal} ให้ ${updatedCount} คนเรียบร้อยแล้ว`);
+}
+
+window.handleGradingSearch = handleGradingSearch;
+window.jumpToFirstGradingMatch = jumpToFirstGradingMatch;
+window.handleGradebookSearch = handleGradebookSearch;
+window.jumpToFirstGradebookMatch = jumpToFirstGradebookMatch;
+window.openCopyAssignmentModal = openCopyAssignmentModal;
+window.toggleAllCopyAssignRooms = toggleAllCopyAssignRooms;
+window.executeCopyAssignmentToRooms = executeCopyAssignmentToRooms;
+window.openBulkFillAttendanceModal = openBulkFillAttendanceModal;
+window.setBulkAttPreset = setBulkAttPreset;
+window.executeBulkFillAttendance = executeBulkFillAttendance;

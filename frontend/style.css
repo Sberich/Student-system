@@ -6595,8 +6595,121 @@ body {
     color: #475569 !important;
   }
 
-  .gb-row-warn-dot {
+  .gb-row-warn-dot,
+  .gradebook-toolbar,
+  .gradebook-stats-bar,
+  .gb-bulk-att-btn,
+  .quick-search-box {
     display: none !important;
+  }
+
+  /* บังคับตารางทะเบียนคะแนน/ตัดเกรด (.gb-table) ให้พิมพ์ด้วยหมึกเข้มบนพื้นขาวคมชัดทุกธีม (รวม dark, emerald, autumn) */
+  .gradebook-container,
+  .gradebook-table-wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .gb-table,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border-collapse: collapse !important;
+    font-size: 7.5pt !important;
+  }
+
+  .gb-table thead {
+    display: table-header-group !important;
+  }
+
+  .gb-table tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .gb-table th,
+  .gb-table td,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table th,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table td {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border: 0.6pt solid #64748B !important;
+    padding: 2.5px 3px !important;
+    position: static !important;
+    box-shadow: none !important;
+  }
+
+  .gb-table thead tr:first-child th,
+  .gb-table thead tr:last-child th,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table thead tr:first-child th,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table thead tr:last-child th {
+    background: #F1F5F9 !important;
+    color: #0F172A !important;
+    border-color: #64748B !important;
+    font-weight: 700 !important;
+  }
+
+  .th-sec-student,
+  .th-sec-pre,
+  .th-sec-mid,
+  .th-sec-post,
+  .th-sec-term,
+  .th-sec-final,
+  .th-sec-total,
+  .th-sec-grade,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-student,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-pre,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-mid,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-post,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-term,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-final,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-total,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .th-sec-grade {
+    background: #E2E8F0 !important;
+    color: #0F172A !important;
+    border: 0.6pt solid #64748B !important;
+    border-left: 1.2pt solid #334155 !important;
+  }
+
+  .gb-table tbody tr:nth-child(even) td,
+  .gb-table tbody tr:nth-child(even) .gb-sticky-no,
+  .gb-table tbody tr:nth-child(even) .gb-sticky-id,
+  .gb-table tbody tr:nth-child(even) .gb-sticky-name,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table tbody tr:nth-child(even) td,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table tbody tr:nth-child(even) .gb-sticky-no,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table tbody tr:nth-child(even) .gb-sticky-id,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table tbody tr:nth-child(even) .gb-sticky-name {
+    background: #F8FAFC !important;
+    color: #0F172A !important;
+  }
+
+  .gb-score-input,
+  .gb-sgs-select,
+  .gb-div-header-input,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-score-input,
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-select {
+    background: transparent !important;
+    color: #0F172A !important;
+    border: none !important;
+    box-shadow: none !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    padding: 0 !important;
+    font-size: 7.5pt !important;
+  }
+
+  .gb-grade-val {
+    background: #F1F5F9 !important;
+    color: #0F172A !important;
+    border: 0.5pt solid #64748B !important;
   }
 }
 
@@ -6692,6 +6805,135 @@ body {
 .gb-row-warn-dot:hover {
   opacity: 1;
   transform: scale(1.12);
+}
+
+/* ==========================================================================
+   🚀 Teacher Workflow Upgrades (P2): Quick Search, Bulk Attendance, Copy Room
+   ========================================================================== */
+.quick-search-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 190px;
+  max-width: 260px;
+  flex: 1 1 200px;
+}
+
+.gb-search-box {
+  min-width: 185px;
+  max-width: 240px;
+  flex: 0 1 220px;
+}
+
+.quick-search-icon {
+  position: absolute;
+  left: 0.6rem;
+  font-size: 0.8rem;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.quick-search-input {
+  width: 100%;
+  padding: 0.36rem 2.6rem 0.36rem 1.85rem;
+  font-size: 0.82rem;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border-light, #CBD5E1);
+  background: var(--bg-surface, #FFFFFF);
+  color: var(--text-main, #0F172A);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.quick-search-input:focus {
+  outline: none;
+  border-color: var(--primary, #2563EB);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+}
+
+.quick-search-count {
+  position: absolute;
+  right: 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted, #64748B);
+  pointer-events: none;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .quick-search-input {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text-main, #F8FAFC);
+}
+
+.gb-th-att-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.gb-bulk-att-btn {
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.15;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--primary-border, rgba(37, 99, 235, 0.3));
+  background: var(--primary-subtle, rgba(37, 99, 235, 0.1));
+  color: var(--primary, #2563EB);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.gb-bulk-att-btn:hover {
+  background: var(--primary, #2563EB);
+  color: #FFFFFF;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-bulk-att-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #F8FAFC;
+}
+
+.copy-room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.45rem;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 0.25rem 0;
+}
+
+.copy-room-option {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border-light, #CBD5E1);
+  background: var(--bg-subtle, #F8FAFC);
+  font-size: 0.82rem;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+
+.copy-room-option.is-dup {
+  opacity: 0.78;
+}
+
+.copy-room-name {
+  font-weight: 600;
+  color: var(--text-main, #0F172A);
+}
+
+.copy-room-dup-badge {
+  font-size: 0.66rem;
+  color: #B45309;
+  background: rgba(245, 158, 11, 0.15);
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 
 

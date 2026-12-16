@@ -410,6 +410,18 @@ function verifyLicenseAuthorization(ss) {
 }
 
 /**
+ * ป้องกัน Spreadsheet Formula Injection โดยเติมเครื่องหมาย ' นำหน้าข้อความที่ขึ้นต้นด้วยอักขระสูตร
+ */
+function safeSheetText_(val) {
+  if (val === null || val === undefined) return '';
+  const str = String(val);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return "'" + str;
+  }
+  return str;
+}
+
+/**
  * ฟังก์ชันตรวจสอบความปลอดภัยด้วย API Token
  */
 function verifyToken_(token) {
@@ -526,6 +538,11 @@ function doPost(e) {
   try {
     cleanUpLegacyTemplateDataIfNeeded(ss);
     ensureSheetsExist(ss);
+
+    if (action === 'getInitialData') {
+      const data = fetchAllData(ss);
+      return createJsonResponse({ success: true, data: data });
+    }
 
     if (action === 'batchSaveSubmissions') {
       const results = handleBatchSaveSubmissions(ss, payload.submissions || []);
@@ -870,7 +887,10 @@ function handleSaveGradebook(ss, gradebookList) {
     const row = rawData[i];
     const key = String(row[0] || '') + '_' + String(row[1] || '') + '_' + String(row[3] || '');
     if (validKeys[key] && rowIndexMap[key] === undefined) {
-      cleanData.push(row);
+      const safeRow = row.slice();
+      safeRow[4] = safeSheetText_(safeRow[4]);
+      safeRow[23] = safeSheetText_(safeRow[23]);
+      cleanData.push(safeRow);
       rowIndexMap[key] = cleanData.length - 1;
     }
   }
@@ -892,7 +912,7 @@ function handleSaveGradebook(ss, gradebookList) {
       room,
       Number(item.no) || '',
       sid,
-      String(item.fullName || item.name || ''),
+      safeSheetText_(item.fullName || item.name || ''),
       item.attPre !== null && item.attPre !== undefined && item.attPre !== '' ? Number(item.attPre) : 0,
       item.workPre !== null && item.workPre !== undefined && item.workPre !== '' ? Number(item.workPre) : 0,
       item.sumPre !== null && item.sumPre !== undefined && item.sumPre !== '' ? Number(item.sumPre) : 0,
@@ -911,7 +931,7 @@ function handleSaveGradebook(ss, gradebookList) {
       item.totalScore !== null && item.totalScore !== undefined && item.totalScore !== '' ? Number(item.totalScore) : 0,
       String(item.grade !== undefined && item.grade !== null ? item.grade : '0'),
       String(item.sgsStatus || 'ปกติ'),
-      String(item.note || ''),
+      safeSheetText_(item.note || ''),
       now
     ];
 
@@ -960,7 +980,7 @@ function handleBatchSaveSubmissions(ss, submissionsList) {
     for (let i = 1; i < rawData.length; i++) {
       const r = rawData[i];
       if (r[0] || r[1]) {
-        const normalizedRow = [r[0], r[1], r[2], r[3], r[4], r[5]];
+        const normalizedRow = [r[0], r[1], r[2], r[3], safeSheetText_(r[4]), r[5]];
         const key = `${String(normalizedRow[0])}_${String(normalizedRow[1])}`;
         data.push(normalizedRow);
         rowIndexMap[key] = data.length - 1;
@@ -985,10 +1005,10 @@ function handleBatchSaveSubmissions(ss, submissionsList) {
       // อัปเดตในหน่วยความจำทันที ไม่ต้องเรียก API ทีละแถว
       data[existingIdx][2] = status;
       data[existingIdx][3] = score;
-      data[existingIdx][4] = note;
+      data[existingIdx][4] = safeSheetText_(note);
       data[existingIdx][5] = now;
     } else {
-      const newRow = [assignId, studentId, status, score, note, now];
+      const newRow = [assignId, studentId, status, score, safeSheetText_(note), now];
       data.push(newRow);
       rowIndexMap[key] = data.length - 1;
     }
@@ -1076,7 +1096,7 @@ function handleImportStudents(ss, payload) {
     rows.push([
       st.no,
       String(st.studentId || ''),
-      st.fullName,
+      safeSheetText_(st.fullName),
       st.classroom,
       st.status
     ]);
@@ -1110,7 +1130,7 @@ function handleCreateAssignment(ss, payload) {
   const classroom = payload.classroom || (DEFAULT_CLASSROOMS[0]) || '';
   const period = (payload.period === 'post') ? 'post' : 'pre';
 
-  sheet.appendRow([id, title, fullScore, dueDate, subject, classroom, new Date(), period]);
+  sheet.appendRow([id, safeSheetText_(title), fullScore, dueDate, subject, classroom, new Date(), period]);
 
   return {
     id: id,
@@ -1143,7 +1163,7 @@ function handleSaveAssignmentsList(ss, assignmentsList) {
     assignmentsList.forEach(a => {
       rows.push([
         String(a.id || ''),
-        String(a.title || 'ชื่องาน'),
+        safeSheetText_(a.title || 'ชื่องาน'),
         Number(a.fullScore) || 5,
         String(a.dueDate || ''),
         String(a.subject || ''),
@@ -1366,20 +1386,23 @@ function seedSampleData() {
   assignmentsSheet.getRange(1, 1, sampleAssignments.length, 8).setValues(sampleAssignments);
   formatHeaderRow(assignmentsSheet);
 
-  // 4. Submissions ตัวอย่าง
+  // 4. Submissions ตัวอย่าง (คะแนนไม่เกินคะแนนเต็มของแต่ละงาน)
   const submissionsSheet = ss.getSheetByName(SHEET_SUBMISSIONS);
   submissionsSheet.clearContents();
   const sampleSubs = [
     ['รหัสงาน', 'รหัสนักเรียน', 'สถานะ', 'คะแนน', 'หมายเหตุ', 'อัปเดตล่าสุด']
   ];
   const now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss');
-  for (let aIdx = 1; aIdx <= 5; aIdx++) {
-    const aId = 'A0' + aIdx;
+  for (let aIdx = 1; aIdx < sampleAssignments.length; aIdx++) {
+    const aId = String(sampleAssignments[aIdx][0]);
+    const fullScore = Number(sampleAssignments[aIdx][2]) || 5;
+    const minScore = Math.max(0, Math.floor(fullScore * 0.6));
     for (let sIdx = 0; sIdx < 35; sIdx++) {
       const sId = String(41001 + sIdx);
       const isSub = Math.random() < 0.8;
       if (isSub) {
-        sampleSubs.push([aId, sId, 'ส่งแล้ว', Math.floor(Math.random() * 4) + 7, '', now]);
+        const score = Math.min(fullScore, minScore + Math.floor(Math.random() * (fullScore - minScore + 1)));
+        sampleSubs.push([aId, sId, 'ส่งแล้ว', score, '', now]);
       } else {
         sampleSubs.push([aId, sId, 'ค้างส่ง', '', '', now]);
       }
@@ -1388,47 +1411,58 @@ function seedSampleData() {
   submissionsSheet.getRange(1, 1, sampleSubs.length, 6).setValues(sampleSubs);
   formatHeaderRow(submissionsSheet);
 
-  // 5. Gradebook ทะเบียนคะแนนตัวอย่าง
+  // 5. Gradebook ทะเบียนคะแนนตัวอย่าง (โครงสร้างครบ 25 คอลัมน์ตรงกับ ensureSheetsExist / fetchAllData)
   const gradebookSheet = ss.getSheetByName(SHEET_GRADEBOOK);
   if (gradebookSheet) {
     gradebookSheet.clearContents();
     const gbHeaders = [
       'รหัสวิชา', 'ห้องเรียน', 'เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล',
       'มา_ก่อนกลาง', 'งาน_ก่อนกลาง', 'รวมก่อนกลาง',
-      'สอบกลางภาค', 'รวมกลางภาค',
+      'กลางภาค_ข้อเขียน', 'กลางภาค_หาร', 'กลางภาค_ช่วย', 'สรุปกลางภาค',
       'มา_หลังกลาง', 'งาน_หลังกลาง', 'รวมหลังกลาง',
-      'ปลายภาค', 'รวมปลายภาค',
-      'รวมทั้งสิ้น', 'ตัดเกรด', 'ผลการประเมิน', 'หมายเหตุ', 'อัปเดตเมื่อ'
+      'รวมระหว่างภาค',
+      'ปลายภาค_ข้อเขียน', 'ปลายภาค_หาร', 'ปลายภาค_ช่วย', 'สรุปปลายภาค',
+      'คะแนนรวม100', 'เกรด', 'สถานะ_SGS', 'หมายเหตุ', 'อัปเดตเมื่อ'
     ];
     const gbRows = [gbHeaders];
     for (let i = 0; i < 35; i++) {
       const s = sampleStudents[i + 1];
       const attPre = Math.floor(Math.random() * 2) + 4; // 4-5
-      const taskPre = Math.floor(Math.random() * 6) + 20; // 20-25
-      const totalPre = attPre + taskPre;
-      const mid = Math.floor(Math.random() * 6) + 15; // 15-20
-      const totalMid = totalPre + mid;
+      const workPre = Math.floor(Math.random() * 6) + 15; // 15-20
+      const sumPre = attPre + workPre; // 19-25
+      const midRaw = Math.floor(Math.random() * 9) + 12; // 12-20
+      const midDiv = 1;
+      const midHelp = 0;
+      const midScore = Math.round((midRaw / midDiv) + midHelp); // 12-20
       const attPost = Math.floor(Math.random() * 2) + 4; // 4-5
-      const taskPost = Math.floor(Math.random() * 6) + 20; // 20-25
-      const totalPost = attPost + taskPost;
-      const finalScore = Math.floor(Math.random() * 6) + 15; // 15-20
-      const totalAll = totalMid + totalPost + finalScore;
+      const workPost = Math.floor(Math.random() * 6) + 15; // 15-20
+      const sumPost = attPost + workPost; // 19-25
+      const termScore = sumPre + midScore + sumPost; // 50-70
+      const finalRaw = Math.floor(Math.random() * 25) + 36; // 36-60
+      const finalDiv = 2;
+      const finalHelp = 0;
+      const finalScore = Math.round((finalRaw / finalDiv) + finalHelp); // 18-30
+      const totalScore = termScore + finalScore; // 68-100
       let grade = '4';
-      if (totalAll < 50) grade = '0';
-      else if (totalAll < 55) grade = '1';
-      else if (totalAll < 60) grade = '1.5';
-      else if (totalAll < 65) grade = '2';
-      else if (totalAll < 70) grade = '2.5';
-      else if (totalAll < 75) grade = '3';
-      else if (totalAll < 80) grade = '3.5';
+      if (totalScore < 50) grade = '0';
+      else if (totalScore < 55) grade = '1';
+      else if (totalScore < 60) grade = '1.5';
+      else if (totalScore < 65) grade = '2';
+      else if (totalScore < 70) grade = '2.5';
+      else if (totalScore < 75) grade = '3';
+      else if (totalScore < 80) grade = '3.5';
       gbRows.push([
-        'ส31101', 'ม.4/1', s[0], s[1], s[2],
-        attPre, taskPre, totalPre,
-        mid, totalMid,
-        attPost, taskPost, totalPost,
-        finalScore, totalMid + totalPost + finalScore,
-        totalAll, grade, grade !== '0' ? 'ผ่าน' : 'ไม่ผ่าน', '', now
+        'ส31101', 'ม.4/1', s[0], s[1], safeSheetText_(s[2]),
+        attPre, workPre, sumPre,
+        midRaw, midDiv, midHelp, midScore,
+        attPost, workPost, sumPost,
+        termScore,
+        finalRaw, finalDiv, finalHelp, finalScore,
+        totalScore, grade, 'ปกติ', '', now
       ]);
+    }
+    if (gbRows.length > 1) {
+      gradebookSheet.getRange(2, 4, gbRows.length - 1, 1).setNumberFormat('@');
     }
     gradebookSheet.getRange(1, 1, gbRows.length, gbHeaders.length).setValues(gbRows);
     formatHeaderRow(gradebookSheet);
@@ -1484,7 +1518,7 @@ function handleResetScores(ss) {
       const studentsInRoom = validStudentsByRoom[room] || [];
       studentsInRoom.forEach(s => {
         cleanGbData.push([
-          subjCode, room, s.no, s.studentId, s.fullName,
+          subjCode, room, s.no, s.studentId, safeSheetText_(s.fullName),
           0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, '0', 'ปกติ', '', now
         ]);
       });

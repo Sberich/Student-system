@@ -725,6 +725,11 @@ function selectAssignmentFromPopover(assignId) {
 function changeActiveSubject(subCode) {
   appState.activeSubject = subCode;
 
+  // ซิงค์เกณฑ์คะแนน (ratio / finalDivisor) ให้ตรงกับวิชาที่เลือก
+  const subCfg = getSubjectConfig(subCode);
+  appState.gradebookRatio = subCfg.ratio || '70/30';
+  appState.finalDivisor = subCfg.finalDivisor || 2;
+
   // ตรวจสอบว่าห้องเรียนปัจจุบันอยู่ในวิชาใหม่หรือไม่ หากไม่อยู่ ให้สลับไปยังห้องแรกของวิชานี้อัตโนมัติ
   const validRooms = getClassroomsForSubject(subCode);
   if (!validRooms.includes(appState.activeClassroom)) {
@@ -870,6 +875,14 @@ function setupEventListeners() {
       pushFullStateToBackend().catch(() => {});
     }
   });
+
+  // เตือนก่อนปิดหรือรีเฟรชหน้าเว็บหากยังมีข้อมูลที่ยังไม่ได้ซิงค์ขึ้น Google Sheets
+  window.addEventListener('beforeunload', (e) => {
+    if (appState.isDirty || appState.isSyncing) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 }
 
 function handleGlobalKeydown(e) {
@@ -970,12 +983,15 @@ function computeStudentAssignmentWorkScores(subj, room, studentId) {
     else preCount++;
 
     const sub = appState.submissions && appState.submissions[a.id + '_' + sid];
-    if (sub && sub.score !== null && sub.score !== undefined && sub.score !== '') {
+    if (sub && sub.status === 'ส่งแล้ว' && sub.score !== null && sub.score !== undefined && sub.score !== '') {
       const sc = Number(sub.score) || 0;
       if (period === 'post') workPost += sc;
       else workPre += sc;
     }
   });
+
+  workPre = Math.round((workPre + Number.EPSILON) * 10) / 10;
+  workPost = Math.round((workPost + Number.EPSILON) * 10) / 10;
 
   return { workPre, workPost, preCount, postCount };
 }
@@ -2306,7 +2322,7 @@ function exportToCSV() {
       const sub = appState.submissions[key];
       if (sub && sub.status === 'ส่งแล้ว') {
         submittedSum++;
-        const sc = sub.score !== null && sub.score !== '' ? sub.score : 0;
+        const sc = sub.score !== null && sub.score !== undefined && sub.score !== '' ? (Number(sub.score) || 0) : 0;
         scoreSum += sc;
         row.push(sc);
       } else {
@@ -2658,10 +2674,62 @@ function executeEditStudent(originalStudentId) {
   const st = appState.students.find(s => s.studentId === originalStudentId);
   if (!st) return;
 
+  const oldStudentId = String(st.studentId);
+  const oldClassroom = st.classroom;
+
   st.no = parseInt(document.getElementById('edit-st-no').value) || st.no;
   st.classroom = document.getElementById('edit-st-class').value;
   st.studentId = document.getElementById('edit-st-id').value.trim() || st.studentId;
   st.fullName = document.getElementById('edit-st-name').value.trim() || st.fullName;
+
+  const newStudentId = String(st.studentId);
+  const newClassroom = st.classroom;
+
+  // ย้ายคีย์ข้อมูลส่งงาน (submissions) เมื่อรหัสนักเรียนเปลี่ยน
+  if (newStudentId !== oldStudentId && appState.submissions) {
+    const nextSubmissions = {};
+    Object.keys(appState.submissions).forEach(key => {
+      const sub = appState.submissions[key];
+      const lastIdx = key.lastIndexOf('_');
+      const keyAssignId = (sub && sub.assignmentId) || (lastIdx > 0 ? key.slice(0, lastIdx) : '');
+      const keyStudentId = (sub && sub.studentId) || (lastIdx > 0 ? key.slice(lastIdx + 1) : '');
+      if (String(keyStudentId) === oldStudentId && keyAssignId) {
+        nextSubmissions[`${keyAssignId}_${newStudentId}`] = {
+          ...sub,
+          assignmentId: keyAssignId,
+          studentId: newStudentId
+        };
+      } else {
+        nextSubmissions[key] = sub;
+      }
+    });
+    appState.submissions = nextSubmissions;
+    if (String(appState.selectedStudentId) === oldStudentId) {
+      appState.selectedStudentId = newStudentId;
+    }
+  }
+
+  // ย้ายคีย์ทะเบียนคะแนน (gradebook) เมื่อรหัสนักเรียนหรือห้องเรียนเปลี่ยน
+  if ((newStudentId !== oldStudentId || newClassroom !== oldClassroom) && appState.gradebook) {
+    const nextGradebook = {};
+    Object.keys(appState.gradebook).forEach(key => {
+      const rec = appState.gradebook[key];
+      if (rec && String(rec.studentId) === oldStudentId && rec.classroom === oldClassroom) {
+        const updatedRec = {
+          ...rec,
+          studentId: newStudentId,
+          classroom: newClassroom,
+          no: st.no,
+          fullName: st.fullName
+        };
+        const newKey = `${updatedRec.subject || ''}_${newClassroom}_${newStudentId}`;
+        nextGradebook[newKey] = updatedRec;
+      } else {
+        nextGradebook[key] = rec;
+      }
+    });
+    appState.gradebook = nextGradebook;
+  }
 
   // เรียงลำดับใหม่
   appState.students.sort((a, b) => {
@@ -3231,9 +3299,24 @@ function renameClassroom(oldName) {
           sub.classrooms = sub.classrooms.map(c => c === oldName ? trimmed : c);
         }
       });
+      // ย้ายคีย์ทะเบียนคะแนน (gradebook) จากชื่อห้องเดิมไปยังชื่อห้องใหม่
+      if (appState.gradebook) {
+        const nextGradebook = {};
+        Object.keys(appState.gradebook).forEach(key => {
+          const rec = appState.gradebook[key];
+          if (rec && rec.classroom === oldName) {
+            const updatedRec = { ...rec, classroom: trimmed };
+            const newKey = `${updatedRec.subject || ''}_${trimmed}_${updatedRec.studentId || ''}`;
+            nextGradebook[newKey] = updatedRec;
+          } else {
+            nextGradebook[key] = rec;
+          }
+        });
+        appState.gradebook = nextGradebook;
+      }
       if (appState.activeClassroom === oldName) appState.activeClassroom = trimmed;
 
-      appState.isDirty = true;
+      markStateDirty('full');
       saveLocalState();
       renderHeaderControls();
       openClassroomManagerModal();
@@ -5101,18 +5184,18 @@ async function pullFromGoogleSheets(isManual = false) {
           showToast('✓ ส่งคะแนนขึ้นชีทแล้ว กำลังดึงข้อมูลล่าสุด...');
         } catch (e) {
           console.warn('Backup push before pull failed:', e);
+          showToast('⚠️ ส่งคะแนนสำรองขึ้นชีทไม่สำเร็จ ยกเลิกการดึงข้อมูลเพื่อป้องกันข้อมูลสูญหาย');
+          return;
         }
         await continuePullFromGoogleSheets(true);
       },
       onCancel: async () => {
-        appState.isDirty = false;
         await continuePullFromGoogleSheets(true);
       }
     });
     return false;
   }
 
-  appState.isDirty = false;
   return await continuePullFromGoogleSheets(isManual);
 }
 
@@ -5303,6 +5386,10 @@ async function continuePullFromGoogleSheets(isManual) {
 
       hasEverPulledFromBackend = true;
       appState.isDirty = false;
+      dirtySlices.submissions = false;
+      dirtySlices.gradebook = false;
+      dirtySlices.full = false;
+      pendingSyncType = null;
       saveLocalState();
       renderHeaderControls();
       renderApp();
@@ -5333,17 +5420,84 @@ async function continuePullFromGoogleSheets(isManual) {
 
 // ----------------- Google Apps Script Sync Engine -----------------
 let syncDebounceTimer = null;
+let dirtyVersion = 0;
+let pendingSyncType = null;
+let activeSyncPromise = null;
+const dirtySlices = { submissions: false, gradebook: false, full: false };
+
+function markStateDirty(slice = 'full') {
+  dirtyVersion++;
+  appState.isDirty = true;
+  if (slice === 'submissions' || slice === 'gradebook' || slice === 'full') {
+    dirtySlices[slice] = true;
+  } else {
+    dirtySlices.full = true;
+  }
+}
+
+function mergePendingSyncType(currentType, nextType) {
+  if (!nextType) return currentType;
+  if (!currentType) return nextType;
+  if (currentType === 'full' || nextType === 'full') return 'full';
+  if (currentType !== nextType) return 'full';
+  return currentType;
+}
+
+function buildSubmissionsSyncPayload() {
+  const list = [];
+  Object.keys(appState.submissions || {}).forEach(key => {
+    const sub = appState.submissions[key];
+    if (!sub) return;
+    let assignmentId = sub.assignmentId;
+    let studentId = sub.studentId;
+    if (!assignmentId || !studentId) {
+      const lastIdx = key.lastIndexOf('_');
+      if (lastIdx > 0 && lastIdx < key.length - 1) {
+        assignmentId = assignmentId || key.slice(0, lastIdx);
+        studentId = studentId || key.slice(lastIdx + 1);
+      }
+    }
+    if (!assignmentId || !studentId) return;
+    list.push({
+      assignmentId: String(assignmentId),
+      studentId: String(studentId),
+      status: sub.status,
+      score: sub.score,
+      note: sub.note || ''
+    });
+  });
+  return list;
+}
+
+function flushPendingAutoSync() {
+  if (!pendingSyncType || !appState.settings.gasUrl) return;
+  if (appState.isSyncing) return;
+
+  const typeToRun = pendingSyncType;
+  pendingSyncType = null;
+
+  if (typeToRun === 'full') {
+    pushFullStateToBackend().catch(() => {});
+  } else if (typeToRun === 'gradebook') {
+    saveGradebookToSheet({ silent: true, allRecords: true }).catch(() => {});
+  } else {
+    pushSubmissionsToBackend().catch(() => {});
+  }
+}
 
 function scheduleAutoSync(type = 'submissions') {
+  const normalizedType = (type === 'full' || type === 'gradebook' || type === 'submissions') ? type : 'submissions';
+  markStateDirty(normalizedType);
+  pendingSyncType = mergePendingSyncType(pendingSyncType, normalizedType);
+
   if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
-  updateSyncIndicator('syncing');
+  if (!appState.isSyncing) {
+    updateSyncIndicator('dirty');
+  }
 
   syncDebounceTimer = setTimeout(() => {
-    if (type === 'full') {
-      pushFullStateToBackend();
-    } else {
-      pushSubmissionsToBackend();
-    }
+    syncDebounceTimer = null;
+    flushPendingAutoSync();
   }, 2500);
 }
 
@@ -5371,8 +5525,7 @@ async function pushSettingsToBackend(currentToken = '', newToken = '') {
             subjects: appState.settings.subjects,
             classrooms: appState.settings.classrooms,
             assignmentPeriods: appState.settings.assignmentPeriods || {},
-            spreadsheetUrl: appState.settings.spreadsheetUrl || '',
-            apiToken: appState.settings.apiToken || ''
+            spreadsheetUrl: appState.settings.spreadsheetUrl || ''
           }
         }),
       });
@@ -5413,117 +5566,142 @@ async function pushSettingsToBackend(currentToken = '', newToken = '') {
 
 async function pushFullStateToBackend() {
   if (!appState.settings.gasUrl) return;
+
+  if (appState.isSyncing && activeSyncPromise) {
+    try { await activeSyncPromise; } catch (_) {}
+  }
+
+  const startVersion = dirtyVersion;
+  appState.isSyncing = true;
   updateSyncIndicator('syncing');
 
-  try {
-    const list = [];
-    Object.keys(appState.submissions).forEach(key => {
-      const parts = key.split('_');
-      if (parts.length === 2) {
-        const sub = appState.submissions[key];
-        list.push({
-          assignmentId: parts[0],
-          studentId: parts[1],
-          status: sub.status,
-          score: sub.score
-        });
+  const runSync = async () => {
+    try {
+      const list = buildSubmissionsSyncPayload();
+
+      // Sync guard: ไม่ส่งคำสั่ง replace_all ไปทับชีท ถ้ายังไม่เคยดึงข้อมูลสำเร็จและในเครื่องยังไม่มีนักเรียน
+      if (!hasEverPulledFromBackend && appState.students.length === 0) {
+        console.warn('Sync guard: ยังไม่เคยดึงข้อมูลจริงจาก Google Sheets จะไม่ส่งคำสั่ง syncFullState ไปทับ');
+        updateSyncIndicator('online');
+        return;
       }
-    });
 
-    // Sync guard: ไม่ส่งคำสั่ง replace_all ไปทับชีท ถ้ายังไม่เคยดึงข้อมูลสำเร็จและในเครื่องยังไม่มีนักเรียน
-    if (!hasEverPulledFromBackend && appState.students.length === 0) {
-      console.warn('Sync guard: ยังไม่เคยดึงข้อมูลจริงจาก Google Sheets จะไม่ส่งคำสั่ง syncFullState ไปทับ');
-      updateSyncIndicator('online');
-      return;
-    }
+      // ล้างข้อมูลคะแนนผีและกรองส่งเฉพาะรายการที่ถูกต้องตามวิชาและห้องเรียนจริงเท่านั้น
+      purgeInvalidGradebookRecords();
+      const validGradebookRecords = Object.values(appState.gradebook || {}).filter(r => {
+        const validRooms = getClassroomsForSubject(r.subject);
+        const studentExists = appState.students.some(s => s.studentId === r.studentId && s.classroom === r.classroom);
+        return validRooms.includes(r.classroom) && studentExists;
+      });
 
-    // ล้างข้อมูลคะแนนผีและกรองส่งเฉพาะรายการที่ถูกต้องตามวิชาและห้องเรียนจริงเท่านั้น
-    purgeInvalidGradebookRecords();
-    const validGradebookRecords = Object.values(appState.gradebook || {}).filter(r => {
-      const validRooms = getClassroomsForSubject(r.subject);
-      const studentExists = appState.students.some(s => s.studentId === r.studentId && s.classroom === r.classroom);
-      return validRooms.includes(r.classroom) && studentExists;
-    });
+      const res = await gasFetch(appState.settings.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'syncFullState',
+          token: appState.settings.apiToken || '',
+          settings: {
+            schoolName: appState.settings.schoolName,
+            academicYear: appState.settings.academicYear,
+            term: appState.settings.term,
+            teacherName: appState.settings.teacherName,
+            activeSubject: appState.activeSubject,
+            activeClassroom: appState.activeClassroom,
+            subjects: appState.settings.subjects,
+            classrooms: appState.settings.classrooms,
+            assignmentPeriods: appState.settings.assignmentPeriods || {}
+          },
+          students: appState.students,
+          assignments: appState.assignments,
+          submissions: list,
+          gradebook: validGradebookRecords
+        })
+      });
 
-    const res = await gasFetch(appState.settings.gasUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'syncFullState',
-        token: appState.settings.apiToken || '',
-        settings: {
-          schoolName: appState.settings.schoolName,
-          academicYear: appState.settings.academicYear,
-          term: appState.settings.term,
-          teacherName: appState.settings.teacherName,
-          activeSubject: appState.activeSubject,
-          activeClassroom: appState.activeClassroom,
-          subjects: appState.settings.subjects,
-          classrooms: appState.settings.classrooms,
-          assignmentPeriods: appState.settings.assignmentPeriods || {}
-        },
-        students: appState.students,
-        assignments: appState.assignments,
-        submissions: list,
-        gradebook: validGradebookRecords
-      })
-    });
-
-    const resData = await res.json();
-    if (resData.success) {
-      appState.isDirty = false;
-      saveLocalState();
-      updateSyncIndicator('online');
-    } else {
+      const resData = await res.json();
+      if (resData.success) {
+        if (dirtyVersion === startVersion && !pendingSyncType) {
+          dirtySlices.submissions = false;
+          dirtySlices.gradebook = false;
+          dirtySlices.full = false;
+          appState.isDirty = false;
+          saveLocalState();
+          updateSyncIndicator('online');
+        } else {
+          updateSyncIndicator('dirty');
+        }
+      } else {
+        updateSyncIndicator('offline');
+        throw new Error(resData.error || 'ซิงค์ข้อมูลไม่สำเร็จ');
+      }
+    } catch (err) {
+      console.error('Error in pushFullStateToBackend:', err);
       updateSyncIndicator('offline');
-      throw new Error(resData.error || 'ซิงค์ข้อมูลไม่สำเร็จ');
+      throw err;
+    } finally {
+      appState.isSyncing = false;
+      activeSyncPromise = null;
+      if (pendingSyncType && !syncDebounceTimer) {
+        setTimeout(flushPendingAutoSync, 300);
+      }
     }
-  } catch (err) {
-    console.error('Error in pushFullStateToBackend:', err);
-    updateSyncIndicator('offline');
-    throw err;
-  }
+  };
+
+  activeSyncPromise = runSync();
+  return activeSyncPromise;
 }
 
 async function pushSubmissionsToBackend() {
   if (!appState.settings.gasUrl) return;
-
-  try {
-    const list = [];
-    Object.keys(appState.submissions).forEach(key => {
-      const parts = key.split('_');
-      if (parts.length === 2) {
-        const sub = appState.submissions[key];
-        list.push({
-          assignmentId: parts[0],
-          studentId: parts[1],
-          status: sub.status,
-          score: sub.score
-        });
-      }
-    });
-
-    const res = await gasFetch(appState.settings.gasUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'batchSaveSubmissions',
-        token: appState.settings.apiToken || '',
-        submissions: list
-      })
-    });
-
-    const resData = await res.json();
-    if (resData.success) {
-      appState.isDirty = false;
-      saveLocalState();
-      updateSyncIndicator('online');
-    } else {
-      updateSyncIndicator('offline');
-    }
-  } catch (err) {
-    updateSyncIndicator('offline');
+  if (appState.isSyncing) {
+    pendingSyncType = mergePendingSyncType(pendingSyncType, 'submissions');
+    return;
   }
+
+  const startVersion = dirtyVersion;
+  appState.isSyncing = true;
+  updateSyncIndicator('syncing');
+
+  const runSync = async () => {
+    try {
+      const list = buildSubmissionsSyncPayload();
+
+      const res = await gasFetch(appState.settings.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'batchSaveSubmissions',
+          token: appState.settings.apiToken || '',
+          submissions: list
+        })
+      });
+
+      const resData = await res.json();
+      if (resData.success) {
+        dirtySlices.submissions = false;
+        if (dirtyVersion === startVersion && !dirtySlices.gradebook && !dirtySlices.full && !pendingSyncType) {
+          appState.isDirty = false;
+          saveLocalState();
+          updateSyncIndicator('online');
+        } else {
+          updateSyncIndicator('dirty');
+        }
+      } else {
+        updateSyncIndicator('offline');
+      }
+    } catch (err) {
+      updateSyncIndicator('offline');
+    } finally {
+      appState.isSyncing = false;
+      activeSyncPromise = null;
+      if (pendingSyncType && !syncDebounceTimer) {
+        setTimeout(flushPendingAutoSync, 300);
+      }
+    }
+  };
+
+  activeSyncPromise = runSync();
+  return activeSyncPromise;
 }
 
 async function trySilentFetch() {
@@ -5566,9 +5744,15 @@ function updateSyncIndicator(status) {
   if (status === 'syncing') {
     dot.className = 'status-dot syncing';
     label.innerText = 'กำลังซิงค์...';
+  } else if (status === 'dirty') {
+    dot.className = 'status-dot syncing';
+    label.innerText = 'รอซิงค์...';
   } else if (status === 'offline') {
     dot.className = 'status-dot offline';
     label.innerText = 'ออฟไลน์ (บันทึกในเครื่อง)';
+  } else if (status === 'saved') {
+    dot.className = 'status-dot';
+    label.innerText = 'บันทึกล่าสุดแล้ว';
   } else {
     dot.className = 'status-dot';
     label.innerText = 'บันทึกล่าสุดแล้ว';
@@ -5656,7 +5840,7 @@ function calculateGradeRecord(rec, ratio) {
   // 1. ก่อนกลางภาค
   // สัดส่วน 70/30: เต็ม 30 (หรือ 25) | สัดส่วน 80/20: เต็ม 30
   const maxPre = 30;
-  const attPre = Math.max(0, Number(rec.attPre) || 0);
+  const attPre = Math.min(10, Math.max(0, Number(rec.attPre) || 0));
   const workPre = Math.max(0, Number(rec.workPre) || 0);
   const sumPre = Math.min(maxPre, Math.round((attPre + workPre) * 10) / 10);
 
@@ -5664,14 +5848,14 @@ function calculateGradeRecord(rec, ratio) {
   // สัดส่วน 70/30: เต็ม 20 | สัดส่วน 80/20: เต็ม 20
   const maxMid = 20;
   const midRaw = Math.max(0, Number(rec.midRaw) || 0);
-  const midHelp = Number(rec.midHelp) || 0;
+  const midHelp = Math.max(0, Number(rec.midHelp) || 0);
   const midScore = Math.min(maxMid, Math.max(0, Math.round((midRaw + midHelp) * 10) / 10));
 
   // 3. หลังกลางภาค
   // สัดส่วน 70/30: เต็ม 20 (รวมระหว่างภาค 30+20+20=70)
   // สัดส่วน 80/20: เต็ม 30 (รวมระหว่างภาค 30+20+30=80)
   const maxPost = is8020 ? 30 : 20;
-  const attPost = Math.max(0, Number(rec.attPost) || 0);
+  const attPost = Math.min(10, Math.max(0, Number(rec.attPost) || 0));
   const workPost = Math.max(0, Number(rec.workPost) || 0);
   const sumPost = Math.min(maxPost, Math.round((attPost + workPost) * 10) / 10);
 
@@ -5688,12 +5872,13 @@ function calculateGradeRecord(rec, ratio) {
   const finalRaw = Math.max(0, Number(rec.finalRaw) || 0);
   const globalDiv = subCfg.finalDivisor || 2;
   const finalDiv = (Number(rec.finalDiv) > 0) ? Number(rec.finalDiv) : globalDiv;
-  const finalHelp = Number(rec.finalHelp) || 0;
+  const finalHelp = Math.max(0, Number(rec.finalHelp) || 0);
   const rawFinalScore = (finalRaw / finalDiv) + finalHelp;
   const finalScore = Math.min(maxFinal, Math.max(0, Math.round(rawFinalScore * 10) / 10));
 
-  // 6. คะแนนรวมทั้งสิ้น (เต็ม 100) = ระหว่างภาค + สรุปปลายภาค
-  const totalScore = Math.min(100, Math.round((termScore + finalScore) * 10) / 10);
+  // 6. คะแนนรวมทั้งสิ้น (เต็ม 100) = ปัดเศษเป็นจำนวนเต็มแบบ Half-Up ก่อนตัดเกรด 8 ระดับตาม SGS
+  const rawTotal = termScore + finalScore;
+  const totalScore = Math.min(100, Math.round(rawTotal + Number.EPSILON));
 
   // 7. ตัดเกรด & ตรวจจับ ร / มส จากช่อง "หมายเหตุ"
   const noteStr = String(rec.note || '').trim();
@@ -5754,7 +5939,7 @@ function getOrCreateGradeRecord(student) {
 
   if (!appState.gradebook) appState.gradebook = {};
 
-  const { workPre: computedWorkPre, workPost: computedWorkPost, postCount } = computeStudentAssignmentWorkScores(subj, room, sid);
+  const { workPre: computedWorkPre, workPost: computedWorkPost, preCount, postCount } = computeStudentAssignmentWorkScores(subj, room, sid);
   const subCfg = getSubjectConfig(subj);
 
   if (!appState.gradebook[key]) {
@@ -5783,19 +5968,25 @@ function getOrCreateGradeRecord(student) {
       sgsStatus: 'ปกติ',
       note: '',
       isManualWork: false,
-      _autoWork: true,
+      _autoWork: preCount > 0,
       isManualWorkPost: false,
       _autoWorkPost: postCount > 0
     };
     appState.gradebook[key] = calculateGradeRecord(defaultRec, subCfg.ratio);
   } else {
-    // ถ้ามี record เดิมอยู่แล้ว และไม่ได้เป็นคะแนนที่กรอกเอง ให้ซิงค์ตามงานจริงเสมอ
+    // ถ้ามี record เดิมอยู่แล้ว และไม่ได้เป็นคะแนนที่กรอกเอง ให้ซิงค์ตามงานจริงเฉพาะเมื่อมีภาระงานในช่วงนั้น
     const rec = appState.gradebook[key];
     let changed = false;
 
-    if (!rec.isManualWork && rec.workPre !== computedWorkPre) {
-      rec.workPre = computedWorkPre;
-      rec._autoWork = true;
+    if (preCount > 0) {
+      if (!rec.isManualWork && rec.workPre !== computedWorkPre) {
+        rec.workPre = computedWorkPre;
+        rec._autoWork = true;
+        changed = true;
+      }
+    } else if (rec._autoWork && !rec.isManualWork && rec.workPre !== 0) {
+      rec.workPre = 0;
+      rec._autoWork = false;
       changed = true;
     }
 
@@ -5860,8 +6051,9 @@ function syncWorkScoresFromCheckWork() {
     count++;
   });
 
-  appState.isDirty = true;
+  markStateDirty('gradebook');
   saveLocalState();
+  scheduleAutoSync('gradebook');
   renderApp();
   if (postTotalTasks > 0) {
     showToast(`✅ ดึงคะแนนเช็คงานเข้าตารางแล้ว ${count} คน (ก่อนกลาง ${preTotalTasks} งาน • หลังกลาง ${postTotalTasks} งาน)`);
@@ -5886,8 +6078,9 @@ function setGradebookRatio(ratio) {
       }
     });
   }
-  appState.isDirty = true;
+  markStateDirty('full');
   saveLocalState();
+  scheduleAutoSync('full');
   renderApp();
   showToast('สลับสัดส่วนคะแนนเป็น ' + ratio + ' และคำนวณใหม่เรียบร้อยแล้ว');
 }
@@ -5918,8 +6111,9 @@ function updateGlobalFinalDivisor(newVal) {
     });
   }
 
-  appState.isDirty = true;
+  markStateDirty('full');
   saveLocalState();
+  scheduleAutoSync('full');
   renderApp();
   showToast(`✅ ปรับตัวหารปลายภาคเป็น ÷ ${div} และคำนวณคะแนนใหม่เรียบร้อย`);
 }
@@ -6112,7 +6306,8 @@ function updateGradebookStatsBarDOM() {
 function renderGradebook(container) {
   const students = getFilteredStudents();
   const activeSubj = getActiveSubjectObj();
-  const ratio = appState.gradebookRatio || '70/30';
+  const subCfg = getSubjectConfig(appState.activeSubject);
+  const ratio = subCfg.ratio || '70/30';
   const is8020 = (ratio === '80/20');
 
   // ห้องเรียนเฉพาะวิชานี้
@@ -6170,7 +6365,7 @@ function renderGradebook(container) {
 
           <!-- กลางภาค (ตัดตัวหารออกแล้ว: ข้อเขียนหารมาแล้ว + คะแนนช่วย) -->
           <td>
-            <input type="number" step="0.5" min="0" max="60" class="gb-score-input" 
+            <input type="number" step="0.5" min="0" max="20" class="gb-score-input" 
               data-row="${idx}" data-col="midRaw" data-sid="${esc(s.studentId)}"
               tabindex="${1200 + idx}" ${inputAttr} enterkeyhint="next"
               value="${rec.midRaw}" 
@@ -6328,7 +6523,7 @@ function renderGradebook(container) {
                   <span class="final-div-badge" data-tooltip="ตัวหารคะแนนปลายภาค (เช่น 2 หรือ 3)">
                     <span>(÷</span>
                     <input type="number" step="0.5" min="1" max="20" class="gb-div-header-input"
-                      value="${appState.finalDivisor || 2}"
+                      value="${subCfg.finalDivisor || 2}"
                       onchange="updateGlobalFinalDivisor(this.value)"
                       onfocus="this.select()"
                      >
@@ -6413,65 +6608,126 @@ function switchGradebookClassroom(classroom) {
 }
 
 /**
- * บันทึกคะแนนทั้งหมดของห้องนี้ลง Google Sheets ในชีท Gradebook
+ * บันทึกคะแนนทั้งหมดลง Google Sheets ในชีท Gradebook (รองรับทั้งโหมดกดปุ่มเองและ Auto-Sync เงียบ)
  */
-async function saveGradebookToSheet() {
+async function saveGradebookToSheet(options = {}) {
+  const silent = !!(options && options.silent);
+  const allRecords = !!(options && options.allRecords);
+
   if (!appState.settings.gasUrl) {
-    showModernAlert({
-      title: 'ยังไม่ได้ระบุ Web App URL',
-      message: 'โปรดระบุ Google Apps Script Web App API URL ในหน้าตั้งค่าก่อนบันทึกลงชีท',
-      icon: '⚙️'
-    });
-    return;
-  }
-
-  const students = getFilteredStudents();
-  if (students.length === 0) {
-    showToast('⚠️ ไม่พบข้อมูลนักเรียนในห้องนี้');
-    return;
-  }
-
-  showToast(`⏳ กำลังบันทึกทะเบียนคะแนนห้อง ${appState.activeClassroom} ลง Google Sheets...`);
-  updateSyncIndicator('syncing');
-
-  const recordsToSave = students.map(s => getOrCreateGradeRecord(s));
-
-  try {
-    const res = await gasFetch(appState.settings.gasUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'saveGradebook',
-        token: appState.settings.apiToken || '',
-        records: recordsToSave
-      })
-    });
-
-    const result = await res.json();
-    if (result.success) {
-      appState.isDirty = false;
-      saveLocalState();
-      updateSyncIndicator('saved');
-      showToast(`✅ บันทึกคะแนนห้อง ${appState.activeClassroom} (${recordsToSave.length} คน) ลง Google Sheets (ชีท Gradebook) สำเร็จ`);
-    } else {
-      updateSyncIndicator('offline');
+    if (!silent) {
       showModernAlert({
-        title: 'บันทึก Sheets ไม่สำเร็จ',
-        message: 'ไม่สามารถบันทึกลง Google Sheets ได้: ' + (result.error || result.message || 'โปรดตรวจสอบสิทธิ์การเข้าถึง'),
-        icon: '⚠️',
-        buttonClass: 'btn-danger'
+        title: 'ยังไม่ได้ระบุ Web App URL',
+        message: 'โปรดระบุ Google Apps Script Web App API URL ในหน้าตั้งค่าก่อนบันทึกลงชีท',
+        icon: '⚙️'
       });
     }
-  } catch (err) {
-    updateSyncIndicator('offline');
-    console.error('Save gradebook error:', err);
-    showModernAlert({
-      title: 'เกิดข้อผิดพลาดในการเชื่อมต่อ',
-      message: 'ไม่สามารถเชื่อมต่อกับ Google Sheets ได้: ' + err.message,
-      icon: '⚠️',
-      buttonClass: 'btn-danger'
-    });
+    return false;
   }
+
+  if (appState.isSyncing) {
+    if (silent) {
+      pendingSyncType = mergePendingSyncType(pendingSyncType, 'gradebook');
+      return false;
+    }
+    if (activeSyncPromise) {
+      try { await activeSyncPromise; } catch (_) {}
+    }
+  }
+
+  // สร้าง/อัปเดตเรคคอร์ดของห้องปัจจุบันให้ครบก่อนส่ง
+  const activeStudents = getFilteredStudents();
+  activeStudents.forEach(s => getOrCreateGradeRecord(s));
+
+  const validRecords = Object.values(appState.gradebook || {}).filter(r => {
+    if (!r) return false;
+    const validRooms = getClassroomsForSubject(r.subject);
+    const studentExists = (appState.students || []).some(
+      s => String(s.studentId) === String(r.studentId) && s.classroom === r.classroom
+    );
+    return validRooms.includes(r.classroom) && studentExists;
+  });
+
+  const recordsToSave = allRecords || validRecords.length > 0
+    ? validRecords
+    : activeStudents.map(s => getOrCreateGradeRecord(s));
+
+  if (recordsToSave.length === 0) {
+    if (!silent) {
+      showToast('⚠️ ไม่พบข้อมูลนักเรียนในห้องนี้');
+    }
+    return false;
+  }
+
+  if (!silent) {
+    showToast(`⏳ กำลังบันทึกทะเบียนคะแนนลง Google Sheets (${recordsToSave.length} รายการ)...`);
+  }
+
+  const startVersion = dirtyVersion;
+  appState.isSyncing = true;
+  updateSyncIndicator('syncing');
+
+  const runSync = async () => {
+    try {
+      const res = await gasFetch(appState.settings.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'saveGradebook',
+          token: appState.settings.apiToken || '',
+          records: recordsToSave
+        })
+      });
+
+      const result = await res.json();
+      if (result.success) {
+        dirtySlices.gradebook = false;
+        if (dirtyVersion === startVersion && !dirtySlices.submissions && !dirtySlices.full && !pendingSyncType) {
+          appState.isDirty = false;
+          saveLocalState();
+          updateSyncIndicator('saved');
+        } else {
+          updateSyncIndicator('dirty');
+        }
+        if (!silent) {
+          showToast(`✅ บันทึกทะเบียนคะแนน (${recordsToSave.length} รายการ) ลง Google Sheets สำเร็จ`);
+        }
+        return true;
+      } else {
+        updateSyncIndicator('offline');
+        if (!silent) {
+          showModernAlert({
+            title: 'บันทึก Sheets ไม่สำเร็จ',
+            message: 'ไม่สามารถบันทึกลง Google Sheets ได้: ' + (result.error || result.message || 'โปรดตรวจสอบสิทธิ์การเข้าถึง'),
+            icon: '⚠️',
+            buttonClass: 'btn-danger'
+          });
+        }
+        return false;
+      }
+    } catch (err) {
+      updateSyncIndicator('offline');
+      console.error('Save gradebook error:', err);
+      if (!silent) {
+        showModernAlert({
+          title: 'เกิดข้อผิดพลาดในการเชื่อมต่อ',
+          message: 'ไม่สามารถเชื่อมต่อกับ Google Sheets ได้: ' + err.message,
+          icon: '⚠️',
+          buttonClass: 'btn-danger'
+        });
+      }
+      return false;
+    } finally {
+      appState.isSyncing = false;
+      activeSyncPromise = null;
+      if (pendingSyncType && !syncDebounceTimer) {
+        setTimeout(flushPendingAutoSync, 300);
+      }
+    }
+  };
+
+  activeSyncPromise = runSync();
+  return activeSyncPromise;
 }
 
 /**
@@ -6486,7 +6742,7 @@ function exportGradebookSGS() {
 
   const subj = getActiveSubjectObj();
   const room = appState.activeClassroom;
-  const ratio = appState.gradebookRatio || '70/30';
+  const ratio = getSubjectConfig(appState.activeSubject).ratio || '70/30';
 
   const headers = [
     'เลขที่', 'รหัสประจำตัว', 'ชื่อ-นามสกุล', 'ห้องเรียน', 'วิชา',
@@ -6666,7 +6922,9 @@ function renderFloatingKeypadButtons(colName) {
     presets = [0, 5, 8, 9, 10];
   } else if (colName === 'midHelp' || colName === 'finalHelp') {
     presets = [0, 1, 2, 3, 5, 10];
-  } else if (colName === 'midRaw' || colName === 'finalRaw') {
+  } else if (colName === 'midRaw') {
+    presets = [0, 5, 10, 12, 15, 18, 20];
+  } else if (colName === 'finalRaw') {
     presets = [0, 10, 15, 20, 25, 30, 40, 50, 60];
   }
 

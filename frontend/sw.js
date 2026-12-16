@@ -3,12 +3,12 @@
  * ให้บริการ Network-First สำหรับ App Shell เพื่อให้รับการอัปเดตล่าสุดเสมอ
  */
 
-const CACHE_NAME = 'smart-grade-v63';
+const CACHE_NAME = 'smart-grade-v64';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=63',
-  './app.js?v=63',
+  './style.css?v=64',
+  './app.js?v=64',
   './html2canvas.min.js',
   './manifest.json',
   './apple-touch-icon.png',

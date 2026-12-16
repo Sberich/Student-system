@@ -8,3 +8,14 @@ Thumbs.db
 *.tar.gz
 *.bak
 *.tmp
+
+# Secrets, keys, local databases, and student data backups
+.env
+.env.*
+*.pem
+*.key
+*.sql
+*.sqlite
+*.db
+backup*.json
+*backup*.json

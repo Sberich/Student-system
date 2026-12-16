@@ -588,9 +588,9 @@ function fetchAllData(ss) {
   };
   const settingsValues = settingsSheet ? settingsSheet.getDataRange().getValues() : [];
   for (let i = 1; i < settingsValues.length; i++) {
-    const key = settingsValues[i][0];
+    const key = String(settingsValues[i][0] || '').trim();
     const val = settingsValues[i][1];
-    if (key) {
+    if (key && key !== 'apiToken') {
       if (key === 'subjects' || key === 'classrooms' || key === 'assignmentPeriods') {
         try { settings[key] = JSON.parse(val); } catch (e) { settings[key] = val; }
       } else {
@@ -642,7 +642,7 @@ function fetchAllData(ss) {
 
       const rawPeriod = String(row[7] || '').trim().toLowerCase();
       assignments.push({
-        id: rawId ? String(rawId).trim() : `ASG_${String(i).padStart(2, '0')}`,
+        id: rawId ? String(rawId).trim() : `ASG${String(i).padStart(2, '0')}`,
         title: rawTitle ? String(rawTitle).trim() : `งานที่ ${i}`,
         fullScore: Number(row[2]) || 5,
         dueDate: dueDateFormatted,
@@ -697,7 +697,7 @@ function fetchAllData(ss) {
           workPre: Number(row[6]) || 0,
           sumPre: Number(row[7]) || 0,
           midRaw: Number(row[8]) || 0,
-          midDiv: Number(row[9]) || 2,
+          midDiv: Number(row[9]) || 1,
           midHelp: Number(row[10]) || 0,
           midScore: Number(row[11]) || 0,
           attPost: Number(row[12]) || 0,
@@ -800,7 +800,7 @@ function getValidCombinations(ss) {
 }
 
 function handleSaveGradebook(ss, gradebookList) {
-  if (!gradebookList || gradebookList.length === 0) return [];
+  if (!gradebookList || gradebookList.length === 0) return 0;
   const sheet = ss.getSheetByName(SHEET_GRADEBOOK);
   const { validKeys } = getValidCombinations(ss);
 
@@ -850,7 +850,7 @@ function handleSaveGradebook(ss, gradebookList) {
       item.workPre !== null && item.workPre !== undefined && item.workPre !== '' ? Number(item.workPre) : 0,
       item.sumPre !== null && item.sumPre !== undefined && item.sumPre !== '' ? Number(item.sumPre) : 0,
       item.midRaw !== null && item.midRaw !== undefined && item.midRaw !== '' ? Number(item.midRaw) : 0,
-      item.midDiv !== null && item.midDiv !== undefined && item.midDiv !== '' ? Number(item.midDiv) : 2,
+      item.midDiv !== null && item.midDiv !== undefined && item.midDiv !== '' ? Number(item.midDiv) : 1,
       item.midHelp !== null && item.midHelp !== undefined && item.midHelp !== '' ? Number(item.midHelp) : 0,
       item.midScore !== null && item.midScore !== undefined && item.midScore !== '' ? Number(item.midScore) : 0,
       item.attPost !== null && item.attPost !== undefined && item.attPost !== '' ? Number(item.attPost) : 0,
@@ -1093,14 +1093,15 @@ function handleUpdateSettings(ss, settingsObj) {
     for (let i = 1; i < existingData.length; i++) {
       const k = String(existingData[i][0] || '').trim();
       const v = existingData[i][1];
-      if (k) mergedSettings[k] = v;
+      if (k && k !== 'apiToken') mergedSettings[k] = v;
     }
   } catch (e) {
     console.warn('Could not read existing settings:', e);
   }
 
-  // ผสานค่าที่ส่งเข้ามา เฉพาะค่าที่มีข้อมูลจริง ไม่แทนที่ด้วยค่าว่าง
+  // ผสานค่าที่ส่งเข้ามา เฉพาะค่าที่มีข้อมูลจริง ไม่แทนที่ด้วยค่าว่าง (ห้ามเก็บ apiToken ลงชีท Settings)
   Object.keys(settingsObj || {}).forEach(k => {
+    if (k === 'apiToken') return;
     const newVal = settingsObj[k];
     if (newVal !== undefined && newVal !== null) {
       if (typeof newVal === 'string' && newVal.trim() === '' && mergedSettings[k]) {
@@ -1109,6 +1110,7 @@ function handleUpdateSettings(ss, settingsObj) {
       mergedSettings[k] = newVal;
     }
   });
+  delete mergedSettings.apiToken;
 
   if (!mergedSettings.spreadsheetUrl) {
     try {
@@ -1381,7 +1383,7 @@ function handleResetScores(ss) {
       studentsInRoom.forEach(s => {
         cleanGbData.push([
           subjCode, room, s.no, s.studentId, s.fullName,
-          0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, '0', 'ปกติ', '', now
+          0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, '0', 'ปกติ', '', now
         ]);
       });
     });

@@ -2054,27 +2054,27 @@ body {
 
 .gb-table th, 
 .gb-table td {
-  padding: 6px 8px;
+  padding: 5px 4px;
   border-bottom: 1px solid #E2E8F0;
   border-right: 1px solid #E2E8F0;
   white-space: nowrap;
 }
 
 .gb-table thead tr:first-child th {
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  padding: 8px 6px;
+  padding: 6px 4px;
   border-top: none;
 }
 
 .gb-table thead tr:last-child th {
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 600;
   background-color: #F8FAFC;
   color: var(--text-secondary);
-  padding: 6px 4px;
+  padding: 5px 4px;
 }
 
 /* Section Header Colors */
@@ -2091,23 +2091,25 @@ body {
 .gb-sticky-no {
   position: sticky;
   left: 0;
-  min-width: 40px;
+  min-width: 34px;
+  width: 34px;
   background-color: #FFFFFF;
   z-index: 2;
 }
 
 .gb-sticky-id {
   position: sticky;
-  left: 40px;
-  min-width: 70px;
+  left: 34px;
+  min-width: 58px;
+  width: 58px;
   background-color: #FFFFFF;
   z-index: 2;
 }
 
 .gb-sticky-name {
   position: sticky;
-  left: 110px;
-  min-width: 170px;
+  left: 92px;
+  min-width: 145px;
   max-width: 220px;
   text-align: left;
   background-color: #FFFFFF;
@@ -2146,9 +2148,10 @@ body {
 
 /* Score Inputs */
 .gb-score-input {
-  width: 48px;
-  padding: 3px 2px;
-  font-size: 16px; /* iOS zoom prevention */
+  width: 38px;
+  padding: 2px 1px;
+  font-size: 13.5px;
+  font-weight: 500;
   text-align: center;
   border: 1px solid #CBD5E1;
   border-radius: 4px;
@@ -2165,25 +2168,29 @@ body {
 }
 
 .gb-score-input.mini {
-  width: 40px;
-  font-size: 14px;
+  width: 36px;
+  font-size: 13px;
 }
 
 /* Calculated Summary Cells */
 .td-calc {
-  font-weight: 600;
-  background-color: rgba(241, 245, 249, 0.6);
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: #0F172A;
+  background-color: rgba(226, 232, 240, 0.62);
+  border-right: 2px solid #CBD5E1;
 }
 
 .td-term-total {
-  font-weight: 700;
+  font-weight: 800;
+  font-size: 0.95rem;
   color: #1E3A8A;
   background-color: #EEF2FF;
 }
 
 .td-grand-total {
-  font-weight: 800;
-  font-size: 0.95rem;
+  font-weight: 900;
+  font-size: 0.98rem;
   color: #166534;
   background-color: #DCFCE7;
 }
@@ -2446,18 +2453,18 @@ body {
 }
 
 .gb-note-input {
-  width: 38px !important;
-  min-width: 36px !important;
-  max-width: 42px !important;
-  text-align: center !important;
-  font-size: 0.85rem !important;
+  width: 68px !important;
+  min-width: 68px !important;
+  max-width: 80px !important;
+  text-align: left !important;
+  font-size: 12.5px !important;
   font-weight: 700 !important;
-  padding: 3px 1px !important;
+  padding: 3px 5px !important;
   border-radius: var(--radius-sm);
 }
 
 .gb-note-input:focus {
-  width: 38px !important;
+  width: 68px !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2) !important;
 }
@@ -4960,8 +4967,9 @@ body {
 
 /* เซลล์คำนวณสรุปในตารางตัดเกรด */
 :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .td-calc {
-  background-color: var(--dk-sub-bg) !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
   color: var(--text-main) !important;
+  border-right-color: var(--border-light) !important;
 }
 
 :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .td-term-total {
@@ -7068,11 +7076,12 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   gap: 2px;
 }
 
-.gb-bulk-att-btn {
-  font-size: 0.64rem;
+.gb-bulk-att-btn,
+.gb-bulk-fill-btn {
+  font-size: 0.62rem;
   font-weight: 700;
   line-height: 1.15;
-  padding: 2px 5px;
+  padding: 1px 5px;
   border-radius: 5px;
   border: 1px solid var(--primary-border, rgba(37, 99, 235, 0.3));
   background: var(--primary-subtle, rgba(37, 99, 235, 0.1));
@@ -7082,12 +7091,14 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
-.gb-bulk-att-btn:hover {
+.gb-bulk-att-btn:hover,
+.gb-bulk-fill-btn:hover {
   background: var(--primary, #2563EB);
   color: #FFFFFF;
 }
 
-:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-bulk-att-btn {
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-bulk-att-btn,
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-bulk-fill-btn {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.22);
   color: #F8FAFC;

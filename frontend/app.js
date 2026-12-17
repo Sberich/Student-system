@@ -6582,7 +6582,6 @@ function updateGradebookRowDOM(sid, rec) {
   const finalScoreEl = row.querySelector('.gb-final-score');
   const totalScoreEl = row.querySelector('.gb-total-score');
   const gradeEl = row.querySelector('.gb-grade-badge') || row.querySelector('.gb-grade-val');
-  const sgsOverlayEl = row.querySelector('.gb-grade-sgs-overlay');
   const warnEl = row.querySelector('.gb-row-warn-dot');
 
   if (sumPreEl) sumPreEl.textContent = rec.sumPre;
@@ -6594,16 +6593,6 @@ function updateGradebookRowDOM(sid, rec) {
   if (gradeEl) {
     gradeEl.textContent = rec.grade;
     gradeEl.className = 'gb-grade-badge gb-grade-val ' + getGradeBadgeClass(rec.grade);
-  }
-  if (sgsOverlayEl) {
-    const statusVal = rec.sgsStatus || 'ปกติ';
-    if (sgsOverlayEl.value !== statusVal) sgsOverlayEl.value = statusVal;
-    const firstOpt = sgsOverlayEl.options && sgsOverlayEl.options[0];
-    if (firstOpt && firstOpt.value === 'ปกติ') {
-      firstOpt.textContent = statusVal === 'ปกติ'
-        ? `ปกติ (เกรด ${rec.grade})`
-        : 'ปกติ (คำนวณเกรดอัตโนมัติ)';
-    }
   }
   if (warnEl) {
     const subj = rec.subject || appState.activeSubject;
@@ -6623,6 +6612,163 @@ function getGradeBadgeClass(grade) {
   if (grade === '0') return 'grade-badge-0';
   if (grade === 'ผ') return 'grade-badge-pass';
   return 'grade-badge-res';
+}
+
+const SGS_POPOVER_META = {
+  'ปกติ': { title: 'ปกติ', desc: 'คำนวณเกรดอัตโนมัติ' },
+  'ร':    { title: 'ร',    desc: 'รอการประเมิน' },
+  'มส':   { title: 'มส',   desc: 'ไม่มีสิทธิ์สอบ' },
+  'ขส':   { title: 'ขส',   desc: 'ขาดสอบ' },
+  'ผ':    { title: 'ผ',    desc: 'ผ่าน' },
+  'มผ':   { title: 'มผ',   desc: 'ไม่ผ่าน' }
+};
+
+let _gbSgsActiveTrigger = null;
+let _gbSgsScrollWrapper = null;
+let _gbSgsListenersBound = false;
+
+function _onGradeSgsWrapperScroll() {
+  if (_gbSgsActiveTrigger) closeGradeSgsPopover();
+}
+
+function _ensureGradeSgsPopoverListeners() {
+  if (_gbSgsListenersBound) return;
+  _gbSgsListenersBound = true;
+  document.addEventListener('pointerdown', (e) => {
+    if (!_gbSgsActiveTrigger) return;
+    const pop = document.getElementById('gb-sgs-popover');
+    if (pop && pop.contains(e.target)) return;
+    if (_gbSgsActiveTrigger.contains(e.target)) return;
+    closeGradeSgsPopover();
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && _gbSgsActiveTrigger) {
+      const trig = _gbSgsActiveTrigger;
+      closeGradeSgsPopover();
+      trig.focus();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (_gbSgsActiveTrigger) closeGradeSgsPopover();
+  });
+}
+
+function closeGradeSgsPopover() {
+  const pop = document.getElementById('gb-sgs-popover');
+  if (pop) {
+    pop.style.display = 'none';
+    pop.classList.remove('gb-sgs-popover-up');
+  }
+  if (_gbSgsActiveTrigger) {
+    _gbSgsActiveTrigger.setAttribute('aria-expanded', 'false');
+    _gbSgsActiveTrigger.classList.remove('popover-open');
+    _gbSgsActiveTrigger = null;
+  }
+  if (_gbSgsScrollWrapper) {
+    _gbSgsScrollWrapper.removeEventListener('scroll', _onGradeSgsWrapperScroll);
+    _gbSgsScrollWrapper = null;
+  }
+}
+
+function openGradeSgsPopover(triggerEl, sid) {
+  if (!triggerEl) return;
+  const existingPop = document.getElementById('gb-sgs-popover');
+  if (_gbSgsActiveTrigger === triggerEl && existingPop && existingPop.style.display !== 'none') {
+    closeGradeSgsPopover();
+    return;
+  }
+
+  closeGradeSgsPopover();
+  _ensureGradeSgsPopoverListeners();
+
+  const defaultSubj = (appState.settings && appState.settings.subjects && appState.settings.subjects[0] && appState.settings.subjects[0].code) || '';
+  const subj = appState.activeSubject || defaultSubj;
+  const room = appState.activeClassroom || (appState.settings && appState.settings.classrooms && appState.settings.classrooms[0]) || '';
+  const sidStr = String(sid);
+  const key = subj + '_' + room + '_' + sidStr;
+  let rec = appState.gradebook[key];
+  if (!rec) {
+    const student = (appState.students || []).find(s => String(s.studentId) === sidStr && s.classroom === room);
+    rec = student ? getOrCreateGradeRecord(student) : { sgsStatus: 'ปกติ', grade: '0' };
+  }
+
+  const curStatus = rec.sgsStatus || 'ปกติ';
+  const autoPreview = curStatus === 'ปกติ'
+    ? rec.grade
+    : calculateGradeRecord({ ...rec, sgsStatus: 'ปกติ', note: '' }).grade;
+
+  let pop = existingPop;
+  if (!pop) {
+    pop = document.createElement('div');
+    pop.id = 'gb-sgs-popover';
+    pop.className = 'gb-sgs-popover';
+    pop.setAttribute('role', 'listbox');
+    pop.setAttribute('aria-label', 'เลือกสถานะ SGS');
+    document.body.appendChild(pop);
+  }
+
+  const sidJs = escJsStr(sidStr);
+  pop.innerHTML = SGS_STATUS_OPTIONS.map(opt => {
+    const isActive = curStatus === opt;
+    const meta = SGS_POPOVER_META[opt] || { title: opt, desc: '' };
+    const badgeText = opt === 'ปกติ' ? autoPreview : opt;
+    const badgeClass = opt === 'ปกติ' ? getGradeBadgeClass(autoPreview) : getGradeBadgeClass(opt);
+    const optJs = escJsStr(opt);
+    return `
+      <button type="button"
+        class="gb-sgs-opt${isActive ? ' active' : ''}"
+        role="option"
+        aria-selected="${isActive ? 'true' : 'false'}"
+        onclick="selectGradeSgsOption('${sidJs}', '${optJs}')">
+        <span class="gb-sgs-opt-badge ${badgeClass}">${esc(badgeText)}</span>
+        <span class="gb-sgs-opt-text">
+          <span class="gb-sgs-opt-title">${esc(meta.title)}</span>
+          <span class="gb-sgs-opt-desc">${esc(meta.desc)}</span>
+        </span>
+        ${isActive ? '<span class="gb-sgs-opt-check" aria-hidden="true">✓</span>' : ''}
+      </button>
+    `;
+  }).join('');
+
+  pop.style.visibility = 'hidden';
+  pop.style.display = 'flex';
+
+  const popRect = pop.getBoundingClientRect();
+  const trigRect = triggerEl.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const margin = 10;
+  const gap = 6;
+
+  const spaceBelow = vh - trigRect.bottom - margin;
+  const spaceAbove = trigRect.top - margin;
+  let top;
+  if (spaceBelow < popRect.height + gap && spaceAbove > spaceBelow) {
+    top = Math.max(margin, trigRect.top - popRect.height - gap);
+    pop.classList.add('gb-sgs-popover-up');
+  } else {
+    top = Math.max(margin, Math.min(vh - popRect.height - margin, trigRect.bottom + gap));
+    pop.classList.remove('gb-sgs-popover-up');
+  }
+  const left = Math.max(margin, Math.min(trigRect.right - popRect.width, vw - popRect.width - margin));
+
+  pop.style.top = Math.round(top) + 'px';
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.visibility = 'visible';
+
+  _gbSgsActiveTrigger = triggerEl;
+  triggerEl.setAttribute('aria-expanded', 'true');
+  triggerEl.classList.add('popover-open');
+
+  _gbSgsScrollWrapper = triggerEl.closest('.gradebook-table-wrapper');
+  if (_gbSgsScrollWrapper) {
+    _gbSgsScrollWrapper.addEventListener('scroll', _onGradeSgsWrapperScroll, { passive: true });
+  }
+}
+
+function selectGradeSgsOption(sid, status) {
+  updateGradebookCell(sid, 'sgsStatus', status);
+  closeGradeSgsPopover();
 }
 
 let _gbStatsTimer = null;
@@ -6709,6 +6855,7 @@ function updateGradebookStatsBarDOM() {
  * เรนเดอร์หน้าจอ ทะเบียนคะแนน & ตัดเกรด (SGS Gradebook View)
  */
 function renderGradebook(container) {
+  closeGradeSgsPopover();
   const students = getFilteredStudents();
   const activeSubj = getActiveSubjectObj();
   const subCfg = getSubjectConfig(appState.activeSubject);
@@ -6857,24 +7004,16 @@ function renderGradebook(container) {
           <!-- รวม 100 คะแนน -->
           <td class="td-grand-total gb-total-score">${rec.totalScore}</td>
 
-          <!-- ผลการเรียน (เกรด + สถานะ SGS แบบ overlay) & หมายเหตุ -->
+          <!-- ผลการเรียน (เกรด + สถานะ SGS Popover) & หมายเหตุ -->
           <td class="td-grade-cell td-grade-val">
-            <div class="gb-grade-trigger">
+            <button type="button" class="gb-grade-trigger"
+              data-sid="${esc(s.studentId)}"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              title="คลิกเพื่อเลือกสถานะ SGS"
+              onclick="openGradeSgsPopover(this, '${sidJs}')">
               <span class="gb-grade-badge gb-grade-val ${getGradeBadgeClass(rec.grade)}">${esc(rec.grade)}</span>
-              <select class="gb-grade-sgs-overlay"
-                data-sid="${esc(s.studentId)}"
-                aria-label="เกรด / สถานะ SGS"
-                title="คลิกเพื่อเลือกสถานะ SGS (ปกติ / ร / มส / ขส / ผ / มผ)"
-                onchange="updateGradebookCell('${sidJs}', 'sgsStatus', this.value)">
-                ${SGS_STATUS_OPTIONS.map(opt => {
-                  const curStatus = rec.sgsStatus || 'ปกติ';
-                  const label = opt === 'ปกติ'
-                    ? (curStatus === 'ปกติ' ? `ปกติ (เกรด ${esc(rec.grade)})` : 'ปกติ (คำนวณเกรดอัตโนมัติ)')
-                    : opt;
-                  return `<option value="${opt}" ${curStatus === opt ? 'selected' : ''}>${label}</option>`;
-                }).join('')}
-              </select>
-            </div>
+            </button>
           </td>
           <td class="td-note-cell">
             <input type="text" class="gb-score-input gb-note-input" 

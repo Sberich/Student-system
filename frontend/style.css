@@ -6704,7 +6704,7 @@ body {
     font-size: 7.5pt !important;
   }
 
-  .gb-grade-sgs-overlay {
+  #gb-sgs-popover {
     display: none !important;
   }
 
@@ -6718,20 +6718,37 @@ body {
 }
 
 /* ==========================================================================
-   🎓 Merged Grade + SGS Status Overlay & Subtle Row Warning Indicator
+   🎓 Merged Grade + Custom SGS Status Popover & Subtle Row Warning Indicator
    ========================================================================== */
 .td-grade-cell {
   text-align: center;
   vertical-align: middle;
 }
 
-.gb-grade-trigger {
+button.gb-grade-trigger {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 2.25rem;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease;
+}
+
+button.gb-grade-trigger:active {
+  transform: scale(0.95);
+}
+
+button.gb-grade-trigger:focus-visible {
+  outline: none;
 }
 
 .gb-grade-badge {
@@ -6745,34 +6762,186 @@ body {
   transition: box-shadow 0.15s ease, transform 0.12s ease;
 }
 
-.gb-grade-trigger:hover .gb-grade-badge {
+button.gb-grade-trigger:hover .gb-grade-badge,
+button.gb-grade-trigger.popover-open .gb-grade-badge {
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
 }
 
-.gb-grade-trigger:focus-within .gb-grade-badge {
+button.gb-grade-trigger:focus-visible .gb-grade-badge {
   box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.45);
 }
 
-:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-grade-trigger:hover .gb-grade-badge {
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) button.gb-grade-trigger:hover .gb-grade-badge,
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) button.gb-grade-trigger.popover-open .gb-grade-badge {
   box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.35);
 }
 
-:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-grade-trigger:focus-within .gb-grade-badge {
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) button.gb-grade-trigger:focus-visible .gb-grade-badge {
   box-shadow: 0 0 0 2.5px rgba(96, 165, 250, 0.55);
 }
 
-.gb-grade-sgs-overlay {
-  position: absolute;
-  inset: 0;
+/* Custom Floating SGS Status Popover */
+#gb-sgs-popover,
+.gb-sgs-popover {
+  position: fixed;
+  z-index: 2500;
+  min-width: 215px;
+  max-width: min(260px, calc(100vw - 20px));
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--popover-bg, var(--card-bg, #ffffff));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border, rgba(226, 232, 240, 0.95));
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), 0 4px 10px rgba(0, 0, 0, 0.06);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  animation: gbSgsPopIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top right;
+}
+
+.gb-sgs-popover.gb-sgs-popover-up {
+  animation-name: gbSgsPopInUp;
+  transform-origin: bottom right;
+}
+
+@keyframes gbSgsPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gbSgsPopInUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.gb-sgs-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  height: 100%;
-  opacity: 0;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main, #0F172A);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-  border: none;
-  margin: 0;
-  padding: 0;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+}
+
+.gb-sgs-opt:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.gb-sgs-opt:active {
+  transform: scale(0.985);
+}
+
+.gb-sgs-opt:focus-visible {
+  outline: none;
+  border-color: var(--primary, #2563EB);
+}
+
+.gb-sgs-opt.active {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.24);
+}
+
+.gb-sgs-opt-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 1.5rem;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.gb-sgs-opt-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.25;
+}
+
+.gb-sgs-opt-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-main, #0F172A);
+}
+
+.gb-sgs-opt-desc {
+  font-size: 0.72rem;
+  color: var(--text-secondary, #64748B);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gb-sgs-opt-check {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--primary, #2563EB);
+  flex-shrink: 0;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) #gb-sgs-popover {
+  background: var(--popover-bg, rgba(15, 23, 42, 0.97));
+  border-color: var(--dk-border, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-opt {
+  color: var(--text-main, #F8FAFC);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-opt:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-opt.active {
+  background: var(--primary-subtle, rgba(96, 165, 250, 0.16));
+  border-color: var(--primary-border, rgba(96, 165, 250, 0.35));
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-opt.active .gb-sgs-opt-title,
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-opt-check {
+  color: var(--dk-accent, #60A5FA);
+}
+
+:is([data-theme="sage"], [data-theme="summer"], [data-theme="matcha"]) #gb-sgs-popover {
+  background: var(--popover-bg);
+  border-color: var(--border);
+}
+
+:is([data-theme="sage"], [data-theme="summer"], [data-theme="matcha"]) .gb-sgs-opt:hover {
+  background: rgba(0, 0, 0, 0.045);
+}
+
+:is([data-theme="sage"], [data-theme="summer"], [data-theme="matcha"]) .gb-sgs-opt.active {
+  background: var(--primary-subtle, rgba(16, 185, 129, 0.12));
+  border-color: var(--primary-border, rgba(16, 185, 129, 0.32));
 }
 
 .grade-badge-pass {

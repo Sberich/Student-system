@@ -2091,32 +2091,34 @@ body {
 .gb-sticky-no {
   position: sticky;
   left: 0;
-  min-width: 34px;
-  width: 34px;
+  min-width: 30px;
+  width: 30px;
   background-color: #FFFFFF;
   z-index: 2;
 }
 
 .gb-sticky-id {
   position: sticky;
-  left: 34px;
-  min-width: 58px;
-  width: 58px;
+  left: 30px;
+  min-width: 50px;
+  width: 50px;
   background-color: #FFFFFF;
   z-index: 2;
 }
 
 .gb-sticky-name {
   position: sticky;
-  left: 92px;
-  min-width: 132px;
-  max-width: 220px;
+  left: 80px;
+  min-width: 112px;
+  width: 124px;
+  max-width: 124px;
   text-align: left;
   background-color: #FFFFFF;
   z-index: 2;
   box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.08);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gb-table thead .gb-sticky-no,
@@ -2265,6 +2267,12 @@ body {
   .gb-sticky-name {
     position: static !important;
     box-shadow: none !important;
+  }
+
+  .gb-sticky-name {
+    max-width: none;
+    width: auto;
+    overflow: visible;
   }
 }
 
@@ -6731,6 +6739,12 @@ body {
   :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-table tbody tr:nth-child(even) .gb-sticky-name {
     background: #F8FAFC !important;
     color: #0F172A !important;
+  }
+
+  .gb-sticky-name {
+    max-width: none !important;
+    width: auto !important;
+    overflow: visible !important;
   }
 
   .gb-score-input,

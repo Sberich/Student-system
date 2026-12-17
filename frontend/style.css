@@ -2091,27 +2091,27 @@ body {
 .gb-sticky-no {
   position: sticky;
   left: 0;
-  min-width: 30px;
-  width: 30px;
+  min-width: 32px;
+  width: 32px;
   background-color: #FFFFFF;
   z-index: 2;
 }
 
 .gb-sticky-id {
   position: sticky;
-  left: 30px;
-  min-width: 50px;
-  width: 50px;
+  left: 32px;
+  min-width: 52px;
+  width: 52px;
   background-color: #FFFFFF;
   z-index: 2;
 }
 
 .gb-sticky-name {
   position: sticky;
-  left: 80px;
-  min-width: 112px;
-  width: 124px;
-  max-width: 124px;
+  left: 84px;
+  min-width: 175px;
+  width: 190px;
+  max-width: 215px;
   text-align: left;
   background-color: #FFFFFF;
   z-index: 2;
@@ -2158,7 +2158,7 @@ body {
 .gb-score-input {
   width: 34px;
   padding: 2px 0;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   text-align: center;
   border: 1px solid #CBD5E1;
@@ -2181,7 +2181,7 @@ body {
 .gb-score-input.mini {
   width: 32px;
   padding: 2px 0;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 /* Calculated Summary Cells */
@@ -2446,45 +2446,50 @@ body {
 }
 
 .gb-th-compact {
-  padding-left: 3px !important;
-  padding-right: 3px !important;
-  min-width: 44px;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+  min-width: 40px;
   white-space: nowrap;
 }
 
-/* คอลัมน์และช่องกรอก ร / มส (กะทัดรัด พอดีตัวอักษร ร/มส กึ่งกลาง) */
+/* คอลัมน์และช่องกรอก ร / มส (ยืดหยุ่นภายในเซลล์ ไม่ล้นขอบขวา) */
 .gb-th-note {
-  width: 44px !important;
-  min-width: 40px !important;
-  max-width: 48px !important;
+  width: 56px;
+  min-width: 48px;
+  max-width: 72px;
   padding: 4px 2px !important;
   text-align: center !important;
   white-space: nowrap !important;
 }
 
 .td-note-cell {
-  width: 44px !important;
-  min-width: 40px !important;
-  max-width: 48px !important;
+  width: 56px;
+  min-width: 48px;
+  max-width: 72px;
   padding: 2px 2px !important;
   text-align: center !important;
 }
 
 .gb-note-input {
-  width: 46px !important;
-  min-width: 46px !important;
-  max-width: 80px !important;
+  width: 100% !important;
+  min-width: 44px !important;
+  max-width: 64px !important;
+  box-sizing: border-box !important;
   text-align: left !important;
   font-size: 12.5px !important;
   font-weight: 700 !important;
-  padding: 2px 3px !important;
+  padding: 2px 4px !important;
   border-radius: var(--radius-sm);
 }
 
 .gb-note-input:focus {
-  width: 46px !important;
-  min-width: 46px !important;
-  padding: 2px 3px !important;
+  width: 100% !important;
+  min-width: 44px !important;
+  max-width: 64px !important;
+  box-sizing: border-box !important;
+  text-align: left !important;
+  font-size: 12.5px !important;
+  padding: 2px 4px !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2) !important;
 }
@@ -3524,29 +3529,35 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: 0.2rem;
   white-space: nowrap;
 }
 
 .final-div-badge {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   background: rgba(168, 85, 247, 0.12);
   border: 1px solid rgba(168, 85, 247, 0.3);
-  padding: 1px 4px;
+  padding: 1px 3px;
   border-radius: 4px;
-  font-size: 0.74rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: #6B21A8;
   vertical-align: middle;
 }
 
+.gb-div-header-input::-webkit-outer-spin-button,
+.gb-div-header-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .gb-div-header-input {
-  width: 32px;
-  height: 20px;
-  padding: 1px 2px;
-  font-size: 0.78rem;
+  width: 26px;
+  height: 18px;
+  padding: 0 2px;
+  font-size: 0.74rem;
   font-weight: 700;
   text-align: center;
   color: #6B21A8;
@@ -3554,6 +3565,9 @@ body {
   border: 1px solid #C084FC;
   border-radius: 3px;
   outline: none;
+  box-sizing: border-box;
+  -moz-appearance: textfield;
+  appearance: textfield;
   transition: all var(--transition-fast);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
 }

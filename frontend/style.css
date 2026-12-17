@@ -2054,7 +2054,7 @@ body {
 
 .gb-table th, 
 .gb-table td {
-  padding: 5px 4px;
+  padding: 4px 3px;
   border-bottom: 1px solid #E2E8F0;
   border-right: 1px solid #E2E8F0;
   white-space: nowrap;
@@ -2148,7 +2148,7 @@ body {
 
 /* Score Inputs */
 .gb-score-input {
-  width: 38px;
+  width: 34px;
   padding: 2px 1px;
   font-size: 13.5px;
   font-weight: 500;
@@ -2168,7 +2168,7 @@ body {
 }
 
 .gb-score-input.mini {
-  width: 36px;
+  width: 32px;
   font-size: 13px;
 }
 
@@ -2428,9 +2428,9 @@ body {
 }
 
 .gb-th-compact {
-  padding-left: 6px !important;
-  padding-right: 6px !important;
-  min-width: 52px;
+  padding-left: 3px !important;
+  padding-right: 3px !important;
+  min-width: 44px;
   white-space: nowrap;
 }
 
@@ -2453,18 +2453,18 @@ body {
 }
 
 .gb-note-input {
-  width: 68px !important;
-  min-width: 68px !important;
+  width: 56px !important;
+  min-width: 56px !important;
   max-width: 80px !important;
   text-align: left !important;
   font-size: 12.5px !important;
   font-weight: 700 !important;
-  padding: 3px 5px !important;
+  padding: 2px 4px !important;
   border-radius: var(--radius-sm);
 }
 
 .gb-note-input:focus {
-  width: 68px !important;
+  width: 56px !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2) !important;
 }

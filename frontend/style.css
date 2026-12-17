@@ -2054,7 +2054,7 @@ body {
 
 .gb-table th, 
 .gb-table td {
-  padding: 4px 3px;
+  padding: 4px 2px;
   border-bottom: 1px solid #E2E8F0;
   border-right: 1px solid #E2E8F0;
   white-space: nowrap;
@@ -2109,7 +2109,7 @@ body {
 .gb-sticky-name {
   position: sticky;
   left: 92px;
-  min-width: 145px;
+  min-width: 132px;
   max-width: 220px;
   text-align: left;
   background-color: #FFFFFF;
@@ -2463,18 +2463,20 @@ body {
 }
 
 .gb-note-input {
-  width: 56px !important;
-  min-width: 56px !important;
+  width: 46px !important;
+  min-width: 46px !important;
   max-width: 80px !important;
   text-align: left !important;
   font-size: 12.5px !important;
   font-weight: 700 !important;
-  padding: 2px 4px !important;
+  padding: 2px 3px !important;
   border-radius: var(--radius-sm);
 }
 
 .gb-note-input:focus {
-  width: 56px !important;
+  width: 46px !important;
+  min-width: 46px !important;
+  padding: 2px 3px !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2) !important;
 }
@@ -6825,10 +6827,10 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
 .gb-sgs-popover {
   position: fixed;
   z-index: 2500;
-  min-width: 215px;
-  max-width: min(260px, calc(100vw - 20px));
-  padding: 6px;
-  border-radius: 14px;
+  min-width: 146px;
+  max-width: 170px;
+  padding: 4px;
+  border-radius: 10px;
   background: var(--popover-bg, var(--card-bg, #ffffff));
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -6871,14 +6873,16 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
 .gb-sgs-opt {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 4px 7px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-main, #0F172A);
-  font: inherit;
+  font-family: inherit;
+  font-size: 0.78rem;
+  line-height: 1.2;
   text-align: left;
   cursor: pointer;
   user-select: none;
@@ -6907,40 +6911,29 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2rem;
-  height: 1.5rem;
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: 0.8rem;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 0.74rem;
   font-weight: 700;
   flex-shrink: 0;
   background: rgba(148, 163, 184, 0.14);
 }
 
-.gb-sgs-opt-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1 1 auto;
-  line-height: 1.25;
-}
-
 .gb-sgs-opt-title {
-  font-size: 0.86rem;
-  font-weight: 700;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
   color: var(--text-main, #0F172A);
-}
-
-.gb-sgs-opt-desc {
-  font-size: 0.72rem;
-  color: var(--text-secondary, #64748B);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .gb-sgs-opt-check {
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 800;
   color: var(--primary, #2563EB);
   flex-shrink: 0;

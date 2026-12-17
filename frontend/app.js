@@ -6615,12 +6615,12 @@ function getGradeBadgeClass(grade) {
 }
 
 const SGS_POPOVER_META = {
-  'ปกติ': { title: 'ปกติ', desc: 'คำนวณเกรดอัตโนมัติ' },
-  'ร':    { title: 'ร',    desc: 'รอการประเมิน' },
-  'มส':   { title: 'มส',   desc: 'ไม่มีสิทธิ์สอบ' },
-  'ขส':   { title: 'ขส',   desc: 'ขาดสอบ' },
-  'ผ':    { title: 'ผ',    desc: 'ผ่าน' },
-  'มผ':   { title: 'มผ',   desc: 'ไม่ผ่าน' }
+  'ปกติ': 'อัตโนมัติ',
+  'ร':    'รอประเมิน',
+  'มส':   'หมดสิทธิ์',
+  'ขส':   'ขาดสอบ',
+  'ผ':    'ผ่าน',
+  'มผ':   'ไม่ผ่าน'
 };
 
 let _gbSgsActiveTrigger = null;
@@ -6710,7 +6710,7 @@ function openGradeSgsPopover(triggerEl, sid) {
   const sidJs = escJsStr(sidStr);
   pop.innerHTML = SGS_STATUS_OPTIONS.map(opt => {
     const isActive = curStatus === opt;
-    const meta = SGS_POPOVER_META[opt] || { title: opt, desc: '' };
+    const label = SGS_POPOVER_META[opt] || opt;
     const badgeText = opt === 'ปกติ' ? autoPreview : opt;
     const badgeClass = opt === 'ปกติ' ? getGradeBadgeClass(autoPreview) : getGradeBadgeClass(opt);
     const optJs = escJsStr(opt);
@@ -6721,10 +6721,7 @@ function openGradeSgsPopover(triggerEl, sid) {
         aria-selected="${isActive ? 'true' : 'false'}"
         onclick="selectGradeSgsOption('${sidJs}', '${optJs}')">
         <span class="gb-sgs-opt-badge ${badgeClass}">${esc(badgeText)}</span>
-        <span class="gb-sgs-opt-text">
-          <span class="gb-sgs-opt-title">${esc(meta.title)}</span>
-          <span class="gb-sgs-opt-desc">${esc(meta.desc)}</span>
-        </span>
+        <span class="gb-sgs-opt-title">${esc(label)}</span>
         ${isActive ? '<span class="gb-sgs-opt-check" aria-hidden="true">✓</span>' : ''}
       </button>
     `;
@@ -6881,7 +6878,7 @@ function renderGradebook(container) {
     `;
   } else {
     const inputAttr = gbfEnabled ? 'readonly inputmode="none"' : 'inputmode="decimal"';
-    const noteAttr = gbfEnabled ? 'readonly inputmode="none"' : 'inputmode="text"';
+    const noteAttr = 'inputmode="text"';
     const roomAssignments = (appState.assignments || []).filter(a => {
       const aSubj = a.subject || appState.activeSubject;
       return aSubj === appState.activeSubject && a.classroom === appState.activeClassroom;
@@ -7417,18 +7414,19 @@ function toggleGradebookFloatingMode() {
     btn.innerHTML = gbfEnabled ? '📱 แป้นลอย (ON)' : '⌨️ แป้นระบบ (OFF)';
   }
   
-  // อัปเดต attribute ของทุกช่องในตารางตัดเกรดทันที
+  // อัปเดต attribute ของทุกช่องในตารางตัดเกรดทันที (ยกเว้น .gb-note-input ที่พิมพ์ข้อความอิสระได้ตลอด)
   document.querySelectorAll('.gb-score-input').forEach(inp => {
+    if (inp.classList.contains('gb-note-input')) {
+      inp.removeAttribute('readonly');
+      inp.setAttribute('inputmode', 'text');
+      return;
+    }
     if (gbfEnabled) {
       inp.setAttribute('readonly', 'readonly');
       inp.setAttribute('inputmode', 'none');
     } else {
       inp.removeAttribute('readonly');
-      if (inp.classList.contains('gb-note-input')) {
-        inp.setAttribute('inputmode', 'text');
-      } else {
-        inp.setAttribute('inputmode', 'decimal');
-      }
+      inp.setAttribute('inputmode', 'decimal');
     }
   });
 
@@ -7624,6 +7622,10 @@ function handleGradebookCellInteraction(e) {
   if (appState.currentTab !== 'gradebook' || !gbfEnabled) return;
   const input = e.target && e.target.closest ? e.target.closest('.gb-score-input') : e.target;
   if (input && input.classList && input.classList.contains('gb-score-input')) {
+    if (input.classList.contains('gb-note-input') || (input.dataset && input.dataset.col === 'note') || input.getAttribute('data-col') === 'note') {
+      closeGradebookFloatingKeypad();
+      return;
+    }
     const now = Date.now();
     if (_lastGbfInteractInput === input && (now - _lastGbfInteractTime) < 250) {
       return;

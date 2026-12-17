@@ -2405,6 +2405,28 @@ body {
   color: var(--dk-accent);
 }
 
+/* หัวตารางแบบซ้อนตัวเลขไว้ด้านบน (เช่น (80)/รวม, (20)/สรุปปลาย) */
+.gb-th-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  gap: 1px;
+}
+
+.gb-th-num {
+  font-size: 0.72rem;
+  opacity: 0.9;
+}
+
+.gb-th-compact {
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+  min-width: 52px;
+  white-space: nowrap;
+}
+
 /* คอลัมน์และช่องกรอก ร / มส (กะทัดรัด พอดีตัวอักษร ร/มส กึ่งกลาง) */
 .gb-th-note {
   width: 44px !important;

@@ -7149,12 +7149,12 @@ function renderGradebook(container) {
               <th style="font-weight: 700;">รวม</th>
 
               <!-- รวมระหว่างภาค -->
-              <th style="font-weight: 800; color: #1E3A8A;">รวม (${is8020 ? 80 : 70})</th>
+              <th class="gb-th-compact" style="font-weight: 800; color: #1E3A8A;"><span class="gb-th-stack"><span class="gb-th-num">(${is8020 ? 80 : 70})</span><span>รวม</span></span></th>
 
               <!-- สอบปลายภาค (ตัดช่องตัวหารออก โดยนำตัวหารไปไว้ที่หัวข้อตาราง) -->
               <th>ข้อเขียน</th>
               <th>คะแนน</th>
-              <th style="font-weight: 700;">สรุปปลาย (${is8020 ? 20 : 30})</th>
+              <th class="gb-th-compact" style="font-weight: 700;"><span class="gb-th-stack"><span class="gb-th-num">(${is8020 ? 20 : 30})</span><span>สรุปปลาย</span></span></th>
 
               <!-- รวมทั้งสิ้น -->
               <th style="font-weight: 900; color: #166534;">รวม (100)</th>

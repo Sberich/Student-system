@@ -2147,9 +2147,15 @@ body {
 }
 
 /* Score Inputs */
+.gb-score-input::-webkit-outer-spin-button,
+.gb-score-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .gb-score-input {
   width: 34px;
-  padding: 2px 1px;
+  padding: 2px 0;
   font-size: 13.5px;
   font-weight: 500;
   text-align: center;
@@ -2158,6 +2164,9 @@ body {
   background: #FFFFFF;
   transition: all 0.15s;
   font-family: inherit;
+  box-sizing: border-box;
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 .gb-score-input:focus {
@@ -2169,6 +2178,7 @@ body {
 
 .gb-score-input.mini {
   width: 32px;
+  padding: 2px 0;
   font-size: 13px;
 }
 
@@ -7078,10 +7088,10 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
 
 .gb-bulk-att-btn,
 .gb-bulk-fill-btn {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 700;
-  line-height: 1.15;
-  padding: 1px 5px;
+  line-height: 1.1;
+  padding: 1px 4px;
   border-radius: 5px;
   border: 1px solid var(--primary-border, rgba(37, 99, 235, 0.3));
   background: var(--primary-subtle, rgba(37, 99, 235, 0.1));

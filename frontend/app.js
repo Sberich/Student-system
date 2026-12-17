@@ -7127,7 +7127,7 @@ function renderGradebook(container) {
               <th>
                 <div class="gb-th-att-wrap">
                   <span>มา (10)</span>
-                  <button type="button" class="gb-bulk-att-btn" onclick="openBulkFillAttendanceModal('attPre')" data-tooltip="กรอกคะแนนมาเรียนก่อนกลางภาคทั้งห้อง">กรอกทั้งห้อง</button>
+                  <button type="button" class="gb-bulk-att-btn" onclick="openBulkFillAttendanceModal('attPre')" data-tooltip="กรอกคะแนนมาเรียนก่อนกลางภาคทั้งห้อง">ทั้งห้อง</button>
                 </div>
               </th>
               <th>งาน</th>
@@ -7142,7 +7142,7 @@ function renderGradebook(container) {
               <th>
                 <div class="gb-th-att-wrap">
                   <span>มา (10)</span>
-                  <button type="button" class="gb-bulk-att-btn" onclick="openBulkFillAttendanceModal('attPost')" data-tooltip="กรอกคะแนนมาเรียนหลังกลางภาคทั้งห้อง">กรอกทั้งห้อง</button>
+                  <button type="button" class="gb-bulk-att-btn" onclick="openBulkFillAttendanceModal('attPost')" data-tooltip="กรอกคะแนนมาเรียนหลังกลางภาคทั้งห้อง">ทั้งห้อง</button>
                 </div>
               </th>
               <th>งาน</th>

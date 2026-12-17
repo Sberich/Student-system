@@ -6581,8 +6581,8 @@ function updateGradebookRowDOM(sid, rec) {
   const termScoreEl = row.querySelector('.gb-term-score');
   const finalScoreEl = row.querySelector('.gb-final-score');
   const totalScoreEl = row.querySelector('.gb-total-score');
-  const gradeEl = row.querySelector('.gb-grade-val');
-  const sgsSelectEl = row.querySelector('.gb-sgs-select');
+  const gradeEl = row.querySelector('.gb-grade-badge') || row.querySelector('.gb-grade-val');
+  const sgsOverlayEl = row.querySelector('.gb-grade-sgs-overlay');
   const warnEl = row.querySelector('.gb-row-warn-dot');
 
   if (sumPreEl) sumPreEl.textContent = rec.sumPre;
@@ -6593,12 +6593,17 @@ function updateGradebookRowDOM(sid, rec) {
   if (totalScoreEl) totalScoreEl.textContent = rec.totalScore;
   if (gradeEl) {
     gradeEl.textContent = rec.grade;
-    gradeEl.className = 'gb-grade-val ' + getGradeBadgeClass(rec.grade);
+    gradeEl.className = 'gb-grade-badge gb-grade-val ' + getGradeBadgeClass(rec.grade);
   }
-  if (sgsSelectEl) {
+  if (sgsOverlayEl) {
     const statusVal = rec.sgsStatus || 'ปกติ';
-    if (sgsSelectEl.value !== statusVal) sgsSelectEl.value = statusVal;
-    sgsSelectEl.classList.toggle('is-special', statusVal !== 'ปกติ');
+    if (sgsOverlayEl.value !== statusVal) sgsOverlayEl.value = statusVal;
+    const firstOpt = sgsOverlayEl.options && sgsOverlayEl.options[0];
+    if (firstOpt && firstOpt.value === 'ปกติ') {
+      firstOpt.textContent = statusVal === 'ปกติ'
+        ? `ปกติ (เกรด ${rec.grade})`
+        : 'ปกติ (คำนวณเกรดอัตโนมัติ)';
+    }
   }
   if (warnEl) {
     const subj = rec.subject || appState.activeSubject;
@@ -6717,7 +6722,7 @@ function renderGradebook(container) {
   if (students.length === 0) {
     tableRowsHtml = `
       <tr>
-        <td colspan="20" style="text-align: center; padding: 3rem; color: var(--text-secondary);">
+        <td colspan="19" style="text-align: center; padding: 3rem; color: var(--text-secondary);">
           <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">📂</div>
           <p>ยังไม่มีรายชื่อนักเรียนในห้อง ${esc(appState.activeClassroom)}</p>
           <div style="display: flex; gap: 0.5rem; justify-content: center; margin-top: 1rem;">
@@ -6852,17 +6857,24 @@ function renderGradebook(container) {
           <!-- รวม 100 คะแนน -->
           <td class="td-grand-total gb-total-score">${rec.totalScore}</td>
 
-          <!-- ผลการเรียน, สถานะ SGS & หมายเหตุ -->
-          <td class="td-grade-val">
-            <span class="gb-grade-val ${getGradeBadgeClass(rec.grade)}">${esc(rec.grade)}</span>
-          </td>
-          <td class="td-sgs-cell">
-            <select class="gb-sgs-select ${(rec.sgsStatus && rec.sgsStatus !== 'ปกติ') ? 'is-special' : ''}"
-              data-sid="${esc(s.studentId)}"
-              aria-label="สถานะ SGS"
-              onchange="updateGradebookCell('${sidJs}', 'sgsStatus', this.value)">
-              ${SGS_STATUS_OPTIONS.map(opt => `<option value="${opt}" ${(rec.sgsStatus || 'ปกติ') === opt ? 'selected' : ''}>${opt}</option>`).join('')}
-            </select>
+          <!-- ผลการเรียน (เกรด + สถานะ SGS แบบ overlay) & หมายเหตุ -->
+          <td class="td-grade-cell td-grade-val">
+            <div class="gb-grade-trigger">
+              <span class="gb-grade-badge gb-grade-val ${getGradeBadgeClass(rec.grade)}">${esc(rec.grade)}</span>
+              <select class="gb-grade-sgs-overlay"
+                data-sid="${esc(s.studentId)}"
+                aria-label="เกรด / สถานะ SGS"
+                title="คลิกเพื่อเลือกสถานะ SGS (ปกติ / ร / มส / ขส / ผ / มผ)"
+                onchange="updateGradebookCell('${sidJs}', 'sgsStatus', this.value)">
+                ${SGS_STATUS_OPTIONS.map(opt => {
+                  const curStatus = rec.sgsStatus || 'ปกติ';
+                  const label = opt === 'ปกติ'
+                    ? (curStatus === 'ปกติ' ? `ปกติ (เกรด ${esc(rec.grade)})` : 'ปกติ (คำนวณเกรดอัตโนมัติ)')
+                    : opt;
+                  return `<option value="${opt}" ${curStatus === opt ? 'selected' : ''}>${label}</option>`;
+                }).join('')}
+              </select>
+            </div>
           </td>
           <td class="td-note-cell">
             <input type="text" class="gb-score-input gb-note-input" 
@@ -6964,7 +6976,7 @@ function renderGradebook(container) {
                 </div>
               </th>
               <th colspan="1" class="th-sec-total">รวม 100</th>
-              <th colspan="3" class="th-sec-grade">ผลการเรียน</th>
+              <th colspan="2" class="th-sec-grade">ผลการเรียน</th>
             </tr>
             <tr>
               <!-- ข้อมูลนักเรียน -->
@@ -7008,9 +7020,8 @@ function renderGradebook(container) {
               <!-- รวมทั้งสิ้น -->
               <th style="font-weight: 900; color: #166534;">รวม (100)</th>
 
-              <!-- เกรด, สถานะ SGS & หมายเหตุ -->
+              <!-- เกรด (คลิกเปลี่ยนสถานะ SGS) & หมายเหตุ -->
               <th>เกรด</th>
-              <th class="gb-th-sgs">สถานะ</th>
               <th class="gb-th-note">หมายเหตุ</th>
             </tr>
           </thead>

@@ -6692,10 +6692,8 @@ body {
   }
 
   .gb-score-input,
-  .gb-sgs-select,
   .gb-div-header-input,
-  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-score-input,
-  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-select {
+  :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-score-input {
     background: transparent !important;
     color: #0F172A !important;
     border: none !important;
@@ -6706,68 +6704,75 @@ body {
     font-size: 7.5pt !important;
   }
 
+  .gb-grade-sgs-overlay {
+    display: none !important;
+  }
+
+  .gb-grade-badge,
   .gb-grade-val {
     background: #F1F5F9 !important;
     color: #0F172A !important;
     border: 0.5pt solid #64748B !important;
+    box-shadow: none !important;
   }
 }
 
 /* ==========================================================================
-   🎓 Explicit SGS Status Select & Subtle Row Warning Indicator (P1)
+   🎓 Merged Grade + SGS Status Overlay & Subtle Row Warning Indicator
    ========================================================================== */
-.td-sgs-cell {
-  width: 58px !important;
-  min-width: 54px !important;
-  max-width: 66px !important;
-  padding: 2px 3px !important;
-  text-align: center !important;
-}
-
-.gb-th-sgs {
-  width: 58px;
-  min-width: 54px;
-  white-space: nowrap;
-}
-
-.gb-sgs-select {
-  width: 52px;
-  min-width: 48px;
-  padding: 3px 2px;
-  font-size: 0.78rem;
-  font-weight: 600;
+.td-grade-cell {
   text-align: center;
-  border: 1px solid var(--border, #CBD5E1);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--bg-card, #FFFFFF);
-  color: var(--text-main, #1E293B);
+  vertical-align: middle;
+}
+
+.gb-grade-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
-.gb-sgs-select:focus {
-  outline: none;
-  border-color: var(--primary, #2563EB);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+.gb-grade-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: 2px 7px;
+  border-radius: 6px;
+  line-height: 1.25;
+  transition: box-shadow 0.15s ease, transform 0.12s ease;
 }
 
-.gb-sgs-select.is-special {
-  background: rgba(239, 68, 68, 0.1);
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #B91C1C;
-  font-weight: 700;
+.gb-grade-trigger:hover .gb-grade-badge {
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
 }
 
-:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-select {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.16);
-  color: var(--text-main, #F8FAFC);
+.gb-grade-trigger:focus-within .gb-grade-badge {
+  box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.45);
 }
 
-:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-sgs-select.is-special {
-  background: rgba(239, 68, 68, 0.22);
-  border-color: rgba(248, 113, 113, 0.55);
-  color: #FCA5A5;
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-grade-trigger:hover .gb-grade-badge {
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.35);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-grade-trigger:focus-within .gb-grade-badge {
+  box-shadow: 0 0 0 2.5px rgba(96, 165, 250, 0.55);
+}
+
+.gb-grade-sgs-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  margin: 0;
+  padding: 0;
 }
 
 .grade-badge-pass {

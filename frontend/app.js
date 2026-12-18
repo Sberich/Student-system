@@ -2432,9 +2432,9 @@ function renderReport(container) {
         <table class="matrix-table">
           <thead>
             <tr>
-              <th rowspan="2" style="width: 36px; text-align: center;">เลขที่</th>
-              <th rowspan="2" style="width: 58px; text-align: center;">รหัส</th>
-              <th rowspan="2" style="width: 150px; text-align: left; padding-left: 10px;">ชื่อ-นามสกุล</th>
+              <th rowspan="2" style="width: 30px; text-align: center;">เลขที่</th>
+              <th rowspan="2" style="width: 50px; text-align: center;">รหัส</th>
+              <th rowspan="2" style="width: 145px; text-align: left; padding-left: 5px; padding-right: 4px;">ชื่อ-นามสกุล</th>
               ${pageCols.map(c => {
                 if (c.type === 'midterm') {
                   return `
@@ -2458,9 +2458,9 @@ function renderReport(container) {
               <th colspan="3" style="text-align: center;">สรุป</th>
             </tr>
             <tr>
-              <th style="width: 34px; text-align: center; font-size: 0.75rem;">ส่ง</th>
-              <th style="width: 34px; text-align: center; font-size: 0.75rem;">ค้าง</th>
-              <th style="width: 50px; text-align: center; font-size: 0.75rem;">รวม</th>
+              <th style="width: 28px; text-align: center; font-size: 0.75rem;">ส่ง</th>
+              <th style="width: 28px; text-align: center; font-size: 0.75rem;">ค้าง</th>
+              <th style="width: 44px; text-align: center; font-size: 0.75rem;">รวม</th>
             </tr>
           </thead>
           <tbody>

@@ -1560,7 +1560,7 @@ body {
 .matrix-table th, 
 .matrix-table td {
   border: 1px solid #E2E8F0;
-  padding: 5px 6px;
+  padding: 4px 2px;
   vertical-align: middle;
 }
 
@@ -1576,15 +1576,15 @@ body {
 
 .matrix-table th.task-header {
   font-size: 0.72rem;
-  min-width: 52px;
-  max-width: 80px;
-  padding: 6px 4px;
+  min-width: 40px;
+  padding: 5px 2px;
 }
 
 .matrix-table td.col-name {
   text-align: left;
   white-space: nowrap;
-  padding-left: 10px;
+  padding-left: 5px;
+  padding-right: 4px;
 }
 
 .matrix-table .tag-done {
@@ -6658,10 +6658,15 @@ body {
 
   .matrix-table th,
   .matrix-table td {
-    padding: 3px 5px !important;
+    padding: 2.5px 2px !important;
     border: 0.6pt solid #64748B !important;
     color: #0F172A !important;
     background: #FFFFFF !important;
+  }
+
+  .matrix-table td.col-name {
+    padding-left: 4px !important;
+    padding-right: 3px !important;
   }
 
   .matrix-table th,

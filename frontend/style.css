@@ -1611,6 +1611,59 @@ body {
   background: #FEF2F2;
 }
 
+.matrix-table th.th-midterm-col {
+  background: #FFFBEB;
+  color: #92400E;
+  border-left: 2px solid #F59E0B;
+  border-right: 2px solid #F59E0B;
+}
+
+.matrix-table th.th-midterm-col .task-title-label {
+  color: #92400E;
+}
+
+.matrix-table th.th-midterm-col .task-full-label {
+  color: #B45309;
+}
+
+.matrix-table td.cell-midterm {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #92400E;
+  background: #FFFBEB;
+  border-left: 2px solid #FCD34D;
+  border-right: 2px solid #FCD34D;
+}
+
+.matrix-table .task-period-tag {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.15;
+  padding: 1px 5px;
+  border-radius: 999px;
+  margin-bottom: 3px;
+  letter-spacing: 0.01em;
+}
+
+.matrix-table .task-period-tag.is-pre {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.matrix-table .task-period-tag.is-mid {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+}
+
+.matrix-table .task-period-tag.is-post {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+
 .matrix-table .task-title-label {
   font-weight: 700;
   font-size: 0.78rem;
@@ -5175,6 +5228,44 @@ body {
   font-weight: 700;
 }
 
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table th.th-midterm-col {
+  background: rgba(245, 158, 11, 0.16) !important;
+  color: #FCD34D !important;
+  border-left: 2px solid rgba(245, 158, 11, 0.55) !important;
+  border-right: 2px solid rgba(245, 158, 11, 0.55) !important;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table th.th-midterm-col .task-title-label,
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table th.th-midterm-col .task-full-label {
+  color: #FDE68A !important;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table tbody tr td.cell-midterm {
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #FDE68A !important;
+  font-weight: 700;
+  border-left: 2px solid rgba(245, 158, 11, 0.4) !important;
+  border-right: 2px solid rgba(245, 158, 11, 0.4) !important;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table .task-period-tag.is-pre {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #6EE7B7 !important;
+  border-color: rgba(16, 185, 129, 0.38) !important;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table .task-period-tag.is-mid {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #FDE68A !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table .task-period-tag.is-post {
+  background: rgba(59, 130, 246, 0.18) !important;
+  color: #93C5FD !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+}
+
 :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table tbody tr td.cell-sum-done {
   color: var(--dk-green) !important;
 }
@@ -6586,6 +6677,50 @@ body {
 
   .matrix-table th.task-header .task-full-label {
     color: #334155 !important;
+  }
+
+  .matrix-table th.th-midterm-col {
+    background: #FEF3C7 !important;
+    color: #78350F !important;
+    border-left: 1.2pt solid #B45309 !important;
+    border-right: 1.2pt solid #B45309 !important;
+  }
+
+  .matrix-table th.th-midterm-col .task-title-label,
+  .matrix-table th.th-midterm-col .task-full-label {
+    color: #78350F !important;
+  }
+
+  .matrix-table tbody tr td.cell-midterm {
+    background: #FFFBEB !important;
+    color: #78350F !important;
+    font-weight: 700 !important;
+    border-left: 1.2pt solid #D97706 !important;
+    border-right: 1.2pt solid #D97706 !important;
+  }
+
+  .matrix-table .task-period-tag {
+    font-size: 6pt !important;
+    padding: 0 3px !important;
+    border-width: 0.5pt !important;
+  }
+
+  .matrix-table .task-period-tag.is-pre {
+    background: #ECFDF5 !important;
+    color: #065F46 !important;
+    border-color: #6EE7B7 !important;
+  }
+
+  .matrix-table .task-period-tag.is-mid {
+    background: #FEF3C7 !important;
+    color: #78350F !important;
+    border-color: #F59E0B !important;
+  }
+
+  .matrix-table .task-period-tag.is-post {
+    background: #EFF6FF !important;
+    color: #1E40AF !important;
+    border-color: #93C5FD !important;
   }
 
   .matrix-table tbody tr:nth-child(even) td {

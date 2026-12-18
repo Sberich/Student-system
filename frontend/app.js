@@ -2327,8 +2327,17 @@ function renderReport(container) {
     return;
   }
 
+  const preAssignments = currentAssignments.filter(a => getAssignmentPeriod(a) !== 'post');
+  const postAssignments = currentAssignments.filter(a => getAssignmentPeriod(a) === 'post');
+  let taskSeq = 0;
+  const reportColumns = [
+    ...preAssignments.map(a => ({ type: 'assignment', period: 'pre', taskNum: ++taskSeq, assignment: a })),
+    { type: 'midterm', title: 'สอบกลางภาค', fullScore: 20 },
+    ...postAssignments.map(a => ({ type: 'assignment', period: 'post', taskNum: ++taskSeq, assignment: a }))
+  ];
+
   const PAGE_SIZE = 10;
-  const totalPages = Math.ceil(currentAssignments.length / PAGE_SIZE) || 1;
+  const totalPages = Math.ceil(reportColumns.length / PAGE_SIZE) || 1;
 
   // ตรวจสอบค่า appState.reportPage
   let activePage = appState.reportPage;
@@ -2339,17 +2348,29 @@ function renderReport(container) {
     }
   }
 
-  // สร้าง tabs เลือกหน้า หากมีงานมากกว่า 10 รายการ
+  const getPageRangeLabel = (cols) => {
+    const taskCols = cols.filter(c => c.type === 'assignment');
+    const hasMid = cols.some(c => c.type === 'midterm');
+    if (taskCols.length > 0) {
+      const firstNum = taskCols[0].taskNum;
+      const lastNum = taskCols[taskCols.length - 1].taskNum;
+      const taskRange = firstNum === lastNum ? `งานที่ ${firstNum}` : `งานที่ ${firstNum}-${lastNum}`;
+      return hasMid ? `${taskRange} + กลางภาค` : taskRange;
+    }
+    return hasMid ? 'สอบกลางภาค' : '';
+  };
+
+  // สร้าง tabs เลือกหน้า หากมีคอลัมน์มากกว่า 10 รายการ
   let tabsHtml = '';
   if (totalPages > 1) {
     const tabButtons = [];
     for (let p = 0; p < totalPages; p++) {
-      const start = p * PAGE_SIZE + 1;
-      const end = Math.min((p + 1) * PAGE_SIZE, currentAssignments.length);
+      const sliceCols = reportColumns.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
+      const rangeLabel = getPageRangeLabel(sliceCols);
       const isActive = activePage === p;
       tabButtons.push(`
         <button class="report-page-btn ${isActive ? 'active' : ''}" onclick="setReportPage(${p})">
-          📄 หน้า ${p + 1} (งานที่ ${start}-${end})
+          📄 หน้า ${p + 1} (${rangeLabel})
         </button>
       `);
     }
@@ -2363,7 +2384,7 @@ function renderReport(container) {
     tabsHtml = `
       <div class="report-page-tabs">
         <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); align-self: center; margin-right: 0.25rem;">
-          📑 เลือกชุดงาน (A4 ละ 10 งาน):
+          📑 เลือกชุดคอลัมน์ (A4 ละ 10 ช่อง):
         </span>
         ${tabButtons.join('')}
       </div>
@@ -2380,12 +2401,18 @@ function renderReport(container) {
 
   const sheetsHtml = pagesToRender.map(pIdx => {
     const startIdx = pIdx * PAGE_SIZE;
-    const pageAssignments = currentAssignments.slice(startIdx, startIdx + PAGE_SIZE);
-    const startNum = startIdx + 1;
-    const endNum = Math.min(startIdx + PAGE_SIZE, currentAssignments.length);
+    const pageCols = reportColumns.slice(startIdx, startIdx + PAGE_SIZE);
+    const pageRangeLabel = getPageRangeLabel(pageCols);
 
     let maxScorePageSum = 0;
-    pageAssignments.forEach(a => { maxScorePageSum += (Number(a.fullScore) || 0); });
+    pageCols.forEach(c => {
+      if (c.type === 'midterm') {
+        maxScorePageSum += (Number(c.fullScore) || 20);
+      } else {
+        maxScorePageSum += (Number(c.assignment.fullScore) || 0);
+      }
+    });
+    maxScorePageSum = Math.round((maxScorePageSum + Number.EPSILON) * 10) / 10;
 
     return `
       <div class="printable-sheet" style="margin-bottom: 2rem;">
@@ -2398,7 +2425,7 @@ function renderReport(container) {
           </p>
           <p style="margin-top: 2px;">
             ครูผู้สอน: ${esc(appState.settings.teacherName)}
-            ${totalPages > 1 ? `&nbsp;|&nbsp; <strong>แผ่นที่ ${pIdx + 1}/${totalPages} (งานที่ ${startNum}-${endNum})</strong>` : ''}
+            ${totalPages > 1 ? `&nbsp;|&nbsp; <strong>แผ่นที่ ${pIdx + 1}/${totalPages} (${pageRangeLabel})</strong>` : ''}
           </p>
         </div>
 
@@ -2408,12 +2435,26 @@ function renderReport(container) {
               <th rowspan="2" style="width: 36px; text-align: center;">เลขที่</th>
               <th rowspan="2" style="width: 58px; text-align: center;">รหัส</th>
               <th rowspan="2" style="width: 150px; text-align: left; padding-left: 10px;">ชื่อ-นามสกุล</th>
-              ${pageAssignments.map(a => `
-                <th rowspan="2" class="task-header" data-tooltip="${esc(a.title)}">
-                  <div class="task-title-label">${esc(a.title)}</div>
-                  <div class="task-full-label">(เต็ม ${a.fullScore})</div>
-                </th>
-              `).join('')}
+              ${pageCols.map(c => {
+                if (c.type === 'midterm') {
+                  return `
+                    <th rowspan="2" class="task-header th-midterm-col" data-tooltip="คะแนนสรุปสอบกลางภาค (เต็ม ${c.fullScore})">
+                      <div class="task-period-tag is-mid">กลางภาค</div>
+                      <div class="task-title-label">สอบกลางภาค</div>
+                      <div class="task-full-label">(เต็ม ${c.fullScore})</div>
+                    </th>
+                  `;
+                }
+                const a = c.assignment;
+                const isPost = c.period === 'post';
+                return `
+                  <th rowspan="2" class="task-header ${isPost ? 'th-post-col' : 'th-pre-col'}" data-tooltip="${esc(a.title)} (${isPost ? 'หลังกลางภาค' : 'ก่อนกลางภาค'})">
+                    <div class="task-period-tag ${isPost ? 'is-post' : 'is-pre'}">${isPost ? 'หลังกลาง' : 'ก่อนกลาง'}</div>
+                    <div class="task-title-label">${esc(a.title)}</div>
+                    <div class="task-full-label">(เต็ม ${a.fullScore})</div>
+                  </th>
+                `;
+              }).join('')}
               <th colspan="3" style="text-align: center;">สรุป</th>
             </tr>
             <tr>
@@ -2427,8 +2468,15 @@ function renderReport(container) {
               let submittedSum = 0;
               let pendingSum = 0;
               let scoreSum = 0;
+              const gradeRec = getOrCreateGradeRecord(st);
 
-              const taskCols = pageAssignments.map(a => {
+              const taskCols = pageCols.map(c => {
+                if (c.type === 'midterm') {
+                  const midVal = Math.round(((Number(gradeRec && gradeRec.midScore) || 0) + Number.EPSILON) * 10) / 10;
+                  scoreSum += midVal;
+                  return `<td class="cell-midterm" style="text-align: center;">${midVal}</td>`;
+                }
+                const a = c.assignment;
                 const key = `${a.id}_${st.studentId}`;
                 const sub = appState.submissions[key];
                 if (sub && sub.status === 'ส่งแล้ว') {
@@ -2442,6 +2490,8 @@ function renderReport(container) {
                 }
               }).join('');
 
+              const roundedScoreSum = Math.round((scoreSum + Number.EPSILON) * 10) / 10;
+
               return `
                 <tr>
                   <td class="cell-no" style="text-align: center;">${st.no}</td>
@@ -2450,7 +2500,7 @@ function renderReport(container) {
                   ${taskCols}
                   <td class="cell-sum-done" style="text-align: center;">${submittedSum}</td>
                   <td class="${pendingSum > 0 ? 'cell-sum-pending' : 'cell-sum-zero'}" style="text-align: center;">${pendingSum}</td>
-                  <td class="cell-total" style="text-align: center;">${scoreSum}/${maxScorePageSum}</td>
+                  <td class="cell-total" style="text-align: center;">${roundedScoreSum}/${maxScorePageSum}</td>
                 </tr>
               `;
             }).join('')}
@@ -2459,12 +2509,24 @@ function renderReport(container) {
 
         <!-- คำอธิบายชื่องานใต้ตาราง (Assignment Legend) -->
         <div class="report-legend">
-          ${pageAssignments.map((a, aIdx) => `
-            <div class="report-legend-item">
-              <span class="report-legend-label">งานที่ ${startIdx + aIdx + 1}:</span>
-              <span class="report-legend-title">${esc(a.title)} <span class="report-legend-score">(เต็ม ${a.fullScore} คะแนน)</span></span>
-            </div>
-          `).join('')}
+          ${pageCols.map(c => {
+            if (c.type === 'midterm') {
+              return `
+                <div class="report-legend-item">
+                  <span class="report-legend-label">สอบกลางภาค:</span>
+                  <span class="report-legend-title">คะแนนสรุปสอบกลางภาคจากหน้าตัดเกรด <span class="report-legend-score">(เต็ม ${c.fullScore} คะแนน)</span></span>
+                </div>
+              `;
+            }
+            const a = c.assignment;
+            const periodLabel = c.period === 'post' ? 'หลังกลางภาค' : 'ก่อนกลางภาค';
+            return `
+              <div class="report-legend-item">
+                <span class="report-legend-label">งานที่ ${c.taskNum}:</span>
+                <span class="report-legend-title">${esc(a.title)} <span class="report-legend-score">(เต็ม ${a.fullScore} คะแนน • ${periodLabel})</span></span>
+              </div>
+            `;
+          }).join('')}
         </div>
 
         <div class="sheet-signature-box">
@@ -2559,11 +2621,17 @@ async function exportReportToImage() {
 function exportToCSV() {
   const currentAssignments = getFilteredAssignments();
   const currentStudents = getFilteredStudents();
+  const preAssignments = currentAssignments.filter(a => getAssignmentPeriod(a) !== 'post');
+  const postAssignments = currentAssignments.filter(a => getAssignmentPeriod(a) === 'post');
   let csvContent = '\uFEFF';
 
   let headerRow = ['เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'ห้องเรียน'];
-  currentAssignments.forEach(a => {
-    headerRow.push(`${a.title} (เต็ม ${a.fullScore})`);
+  preAssignments.forEach(a => {
+    headerRow.push(`${a.title} [ก่อนกลางภาค] (เต็ม ${a.fullScore})`);
+  });
+  headerRow.push('สอบกลางภาค (เต็ม 20)');
+  postAssignments.forEach(a => {
+    headerRow.push(`${a.title} [หลังกลางภาค] (เต็ม ${a.fullScore})`);
   });
   headerRow.push('ส่งแล้วรวม', 'ค้างส่งรวม', 'คะแนนรวม');
   csvContent += headerRow.map(h => `"${sanitizeCsvCell(h).replace(/"/g, '""')}"`).join(',') + '\r\n';
@@ -2573,8 +2641,10 @@ function exportToCSV() {
     let submittedSum = 0;
     let pendingSum = 0;
     let scoreSum = 0;
+    const gradeRec = getOrCreateGradeRecord(st);
+    const midVal = Math.round(((Number(gradeRec && gradeRec.midScore) || 0) + Number.EPSILON) * 10) / 10;
 
-    currentAssignments.forEach(a => {
+    const pushAssignmentCell = (a) => {
       const key = `${a.id}_${st.studentId}`;
       const sub = appState.submissions[key];
       if (sub && sub.status === 'ส่งแล้ว') {
@@ -2586,9 +2656,15 @@ function exportToCSV() {
         pendingSum++;
         row.push('ค้าง');
       }
-    });
+    };
 
-    row.push(submittedSum, pendingSum, scoreSum);
+    preAssignments.forEach(pushAssignmentCell);
+    scoreSum += midVal;
+    row.push(midVal);
+    postAssignments.forEach(pushAssignmentCell);
+
+    const roundedScoreSum = Math.round((scoreSum + Number.EPSILON) * 10) / 10;
+    row.push(submittedSum, pendingSum, roundedScoreSum);
     csvContent += row.map(cell => `"${sanitizeCsvCell(cell).replace(/"/g, '""')}"`).join(',') + '\r\n';
   });
 

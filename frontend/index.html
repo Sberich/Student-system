@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=75">
+  <link rel="stylesheet" href="style.css?v=76">
 </head>
 <body>
 
@@ -146,11 +146,11 @@
   <div id="toast-container"></div>
 
   <!-- Scripts -->
-  <script src="app.js?v=75"></script>
+  <script src="app.js?v=76"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=75').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=76').then((reg) => {
           console.log('[PWA] Service Worker registered with scope:', reg.scope);
         }).catch((err) => {
           console.warn('[PWA] Service Worker registration failed:', err);

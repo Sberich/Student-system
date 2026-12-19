@@ -1193,7 +1193,7 @@ function updateBulkBonusSubmitLabel() {
   const submitBtn = document.getElementById('bonus-bulk-submit-btn');
   const scoreEl = document.getElementById('bonus-score-input');
   const score = Math.round(((Number(scoreEl && scoreEl.value) || 0) + Number.EPSILON) * 10) / 10;
-  if (countBadge) countBadge.textContent = `เลือก ${selected} คน`;
+  if (countBadge) countBadge.textContent = `${selected} คน`;
   if (submitBtn) {
     submitBtn.disabled = selected === 0;
     submitBtn.textContent = selected > 0
@@ -1252,8 +1252,8 @@ function openBonusModal(studentId, event, initialTab = 'single') {
       }).join('')
     : '<div class="bonus-empty">ยังไม่มีรายชื่อนักเรียนในห้องนี้</div>';
 
-  const singleSubText = `เลขที่ ${st.no} • ${st.fullName} (${room})`;
-  const bulkSubText = `ห้อง ${room} • ทั้งหมด ${roomStudents.length} คน (แตะเลือกได้หลายคน)`;
+  const singleSubText = `เลขที่ ${st.no} • ${st.fullName}`;
+  const bulkSubText = `ห้อง ${room} • ${roomStudents.length} คน`;
 
   const modal = document.createElement('div');
   modal.id = 'bonus-points-modal';
@@ -1273,18 +1273,18 @@ function openBonusModal(studentId, event, initialTab = 'single') {
         </div>
         <button type="button" class="btn btn-secondary btn-sm" onclick="closeBonusModal()">✕</button>
       </div>
-      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.65rem;">
+      <div class="modal-body bonus-modal-body">
         <div class="bonus-tab-switch" role="tablist">
           <button type="button" class="bonus-tab-btn ${initialTab !== 'bulk' ? 'active' : ''}" data-btab="single" onclick="switchBonusModalTab('single')">
             👤 คนนี้
           </button>
           <button type="button" class="bonus-tab-btn ${initialTab === 'bulk' ? 'active' : ''}" data-btab="bulk" onclick="switchBonusModalTab('bulk')">
-            👥 หลายคน (${roomStudents.length} คน)
+            👥 หลายคน (${roomStudents.length})
           </button>
         </div>
 
         <div>
-          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">เลือกคะแนนที่ต้องการเพิ่ม</div>
+          <div class="bonus-field-label">เลือกคะแนนที่ต้องการเพิ่ม</div>
           <div class="bonus-quick-grid">
             ${[1, 2, 3, 5].map(v => `
               <button type="button" class="bonus-quick-btn ${v === 1 ? 'active' : ''}" data-val="${v}" onclick="setBonusQuickScore(${v})">+${v}</button>
@@ -1294,13 +1294,13 @@ function openBonusModal(studentId, event, initialTab = 'single') {
         </div>
 
         <div>
-          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">เหตุผล (ไม่บังคับ)</div>
+          <div class="bonus-field-label">เหตุผล (ไม่บังคับ)</div>
           <div class="bonus-reason-chips">
             ${BONUS_REASON_PRESETS.map(r => `
               <button type="button" class="bonus-reason-chip" onclick="setBonusQuickNote('${escJsStr(r)}')">${esc(r)}</button>
             `).join('')}
           </div>
-          <input type="text" id="bonus-note-input" class="form-input" style="margin-top: 0.38rem;" placeholder="เช่น ส่งก่อนเวลา, ร่วมกิจกรรม, ตอบคำถาม..." maxlength="40">
+          <input type="text" id="bonus-note-input" class="form-input bonus-note-field" placeholder="เหตุผล เช่น ส่งก่อนเวลา, ตอบคำถาม..." maxlength="40">
         </div>
 
         <!-- แท็บ 1: เฉพาะคนนี้ -->
@@ -1325,9 +1325,9 @@ function openBonusModal(studentId, event, initialTab = 'single') {
           <div class="bonus-bulk-toolbar">
             <input type="search" class="form-input bonus-bulk-search" placeholder="🔍 ค้นหาเลขที่ / ชื่อ..." oninput="filterBulkBonusStudents(this.value)" aria-label="ค้นหานักเรียน">
             <div class="bonus-bulk-actions">
-              <button type="button" class="bonus-mini-btn" onclick="toggleAllBulkBonusStudents(true)">เลือกทั้งหมด</button>
+              <button type="button" class="bonus-mini-btn" onclick="toggleAllBulkBonusStudents(true)">ทั้งหมด</button>
               <button type="button" class="bonus-mini-btn" onclick="toggleAllBulkBonusStudents(false)">ล้าง</button>
-              <span class="bonus-bulk-count" id="bonus-bulk-count">เลือก 0 คน</span>
+              <span class="bonus-bulk-count" id="bonus-bulk-count">0 คน</span>
             </div>
           </div>
           <div class="bonus-bulk-grid" id="bonus-bulk-grid">${bulkGridHtml}</div>

@@ -7999,6 +7999,192 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   color: #FDE68A;
 }
 
+/* Bonus Modal Base & Minimal Mobile Single-Row Layout (v85) */
+.bonus-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.bonus-field-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+}
+
+.bonus-note-field {
+  margin-top: 0.38rem;
+}
+
+@media (max-width: 600px) {
+  #bonus-points-modal {
+    padding: 0.5rem;
+    align-items: center;
+  }
+
+  #bonus-points-modal .modal-content {
+    max-height: min(92vh, 92dvh);
+    border-radius: 14px;
+  }
+
+  #bonus-points-modal .modal-header {
+    padding: 0.48rem 0.7rem;
+    gap: 0.4rem;
+  }
+
+  #bonus-points-modal .modal-header h3 {
+    font-size: 0.92rem !important;
+    line-height: 1.2;
+  }
+
+  #bonus-points-modal #bonus-modal-subtitle {
+    font-size: 0.7rem !important;
+    margin-top: 1px !important;
+  }
+
+  #bonus-points-modal .modal-header .btn-sm {
+    padding: 0.18rem 0.45rem;
+    font-size: 0.78rem;
+    min-height: 0;
+  }
+
+  #bonus-points-modal .bonus-modal-body {
+    padding: 0.5rem 0.6rem;
+    gap: 0.38rem;
+  }
+
+  #bonus-points-modal .bonus-field-label {
+    display: none;
+  }
+
+  #bonus-points-modal .bonus-tab-switch {
+    padding: 2px;
+    gap: 2px;
+  }
+
+  #bonus-points-modal .bonus-tab-btn {
+    padding: 0.25rem 0.35rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+
+  #bonus-points-modal .bonus-quick-grid {
+    grid-template-columns: repeat(4, 1fr) 1.15fr;
+    gap: 0.25rem;
+  }
+
+  #bonus-points-modal .bonus-quick-btn {
+    padding: 0.28rem 0.15rem;
+    font-size: 0.76rem;
+    line-height: 1.15;
+    min-height: 30px;
+  }
+
+  #bonus-points-modal .bonus-custom-input {
+    padding: 0.18rem 0.2rem !important;
+    height: 30px;
+    min-height: 0;
+    line-height: 1.15;
+  }
+
+  /* Reason chips: single-line compact horizontal strip */
+  #bonus-points-modal .bonus-reason-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 0.22rem;
+    padding-bottom: 1px;
+  }
+
+  #bonus-points-modal .bonus-reason-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  #bonus-points-modal .bonus-reason-chip {
+    padding: 0.16rem 0.42rem;
+    font-size: 0.68rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+    line-height: 1.25;
+  }
+
+  #bonus-points-modal .bonus-note-field {
+    margin-top: 0.28rem;
+    padding: 0.22rem 0.48rem !important;
+    height: 32px;
+    min-height: 0;
+    line-height: 1.2;
+  }
+
+  /* Bulk toolbar: single row */
+  #bonus-points-modal .bonus-bulk-toolbar {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    margin-bottom: 0.3rem;
+  }
+
+  #bonus-points-modal .bonus-bulk-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.2rem 0.42rem !important;
+    height: 30px;
+    min-height: 0;
+    line-height: 1.2;
+  }
+
+  #bonus-points-modal .bonus-bulk-actions {
+    flex-shrink: 0;
+    gap: 0.2rem;
+  }
+
+  #bonus-points-modal .bonus-mini-btn {
+    padding: 0.2rem 0.38rem;
+    font-size: 0.66rem;
+    line-height: 1.2;
+  }
+
+  #bonus-points-modal .bonus-bulk-count {
+    padding: 0.16rem 0.36rem;
+    font-size: 0.65rem;
+  }
+
+  /* Keep 2 ultra-compact columns on mobile to show more students at once */
+  #bonus-points-modal .bonus-bulk-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.22rem;
+    max-height: 44dvh;
+  }
+
+  #bonus-points-modal .bonus-bulk-item {
+    padding: 0.28rem 0.35rem;
+    gap: 0.22rem;
+    font-size: 0.69rem;
+    border-radius: 6px;
+  }
+
+  #bonus-points-modal .bonus-bulk-item input[type="checkbox"] {
+    width: 13px;
+    height: 13px;
+  }
+
+  #bonus-points-modal .bonus-bulk-no {
+    min-width: 14px;
+    font-size: 0.66rem;
+  }
+
+  #bonus-points-modal .bonus-bulk-existing {
+    font-size: 0.56rem;
+    padding: 0 3px;
+  }
+
+  #bonus-points-modal #bonus-bulk-submit-btn {
+    margin-top: 0.38rem !important;
+    padding: 0.42rem 0.6rem;
+    font-size: 0.8rem;
+  }
+}
+
 :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-trigger-btn {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(245, 158, 11, 0.45);

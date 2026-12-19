@@ -1085,7 +1085,7 @@ function syncAssignmentPeriodSettings() {
 }
 
 // ----------------- คะแนนพิเศษ (Bonus Points — เก็บแยกใน Settings ไม่ปนภาระงานหลัก) -----------------
-const BONUS_REASON_PRESETS = ['ตอบคำถาม', 'ช่วยงานห้อง', 'นำเสนอดี', 'กิจกรรม', 'ตั้งใจเรียน'];
+const BONUS_REASON_PRESETS = ['ส่งก่อนเวลา', 'ร่วมกิจกรรม', 'ตอบคำถาม', 'ช่วยงานห้อง', 'นำเสนอดี'];
 
 function getBonusKey(subj, room, studentId) {
   return `${subj || appState.activeSubject || ''}_${room || appState.activeClassroom || ''}_${String(studentId || '')}`;
@@ -1130,9 +1130,10 @@ function closeBonusModal() {
 function setBonusQuickScore(val) {
   const input = document.getElementById('bonus-score-input');
   if (input) input.value = val;
-  document.querySelectorAll('.bonus-quick-btn').forEach(btn => {
+  document.querySelectorAll('#bonus-points-modal .bonus-quick-btn').forEach(btn => {
     btn.classList.toggle('active', Number(btn.getAttribute('data-val')) === Number(val));
   });
+  updateBulkBonusSubmitLabel();
 }
 
 function setBonusQuickNote(text) {
@@ -1140,7 +1141,68 @@ function setBonusQuickNote(text) {
   if (input) input.value = text;
 }
 
-function openBonusModal(studentId, event) {
+function switchBonusModalTab(tab) {
+  const isBulk = tab === 'bulk';
+  const singlePane = document.getElementById('bonus-pane-single');
+  const bulkPane = document.getElementById('bonus-pane-bulk');
+  const subtitle = document.getElementById('bonus-modal-subtitle');
+  const dialog = document.querySelector('#bonus-points-modal .modal-content');
+  if (singlePane) singlePane.style.display = isBulk ? 'none' : '';
+  if (bulkPane) bulkPane.style.display = isBulk ? '' : 'none';
+  if (dialog) dialog.style.maxWidth = isBulk ? '560px' : '440px';
+  if (subtitle) {
+    subtitle.textContent = isBulk
+      ? subtitle.getAttribute('data-bulk-text')
+      : subtitle.getAttribute('data-single-text');
+  }
+  document.querySelectorAll('#bonus-points-modal .bonus-tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-btab') === tab);
+  });
+  if (isBulk) updateBulkBonusSubmitLabel();
+}
+
+function filterBulkBonusStudents(query) {
+  const q = String(query || '').trim().toLowerCase();
+  document.querySelectorAll('#bonus-bulk-grid .bonus-bulk-item').forEach(item => {
+    const hay = item.getAttribute('data-search') || '';
+    item.style.display = (!q || hay.includes(q)) ? '' : 'none';
+  });
+}
+
+function toggleAllBulkBonusStudents(checked) {
+  document.querySelectorAll('#bonus-bulk-grid .bonus-bulk-item').forEach(item => {
+    if (checked && item.style.display === 'none') return;
+    const cb = item.querySelector('input[type="checkbox"]');
+    if (cb) {
+      cb.checked = checked;
+      item.classList.toggle('selected', checked);
+    }
+  });
+  updateBulkBonusSubmitLabel();
+}
+
+function toggleBulkBonusItem(cb) {
+  const item = cb && cb.closest('.bonus-bulk-item');
+  if (item) item.classList.toggle('selected', cb.checked);
+  updateBulkBonusSubmitLabel();
+}
+
+function updateBulkBonusSubmitLabel() {
+  const selected = document.querySelectorAll('#bonus-bulk-grid input[type="checkbox"]:checked').length;
+  const countBadge = document.getElementById('bonus-bulk-count');
+  const submitBtn = document.getElementById('bonus-bulk-submit-btn');
+  const scoreEl = document.getElementById('bonus-score-input');
+  const score = Math.round(((Number(scoreEl && scoreEl.value) || 0) + Number.EPSILON) * 10) / 10;
+  if (countBadge) countBadge.textContent = `เลือก ${selected} คน`;
+  if (submitBtn) {
+    submitBtn.disabled = selected === 0;
+    submitBtn.textContent = selected > 0
+      ? `⭐ เพิ่ม +${score > 0 ? score : 0} ให้ ${selected} คนที่เลือก`
+      : '⭐ กรุณาเลือกนักเรียนอย่างน้อย 1 คน';
+  }
+}
+
+function openBonusModal(studentId, event, initialTab = 'single') {
   if (event && event.stopPropagation) event.stopPropagation();
   const sid = String(studentId || '');
   const st = (appState.students || []).find(s => String(s.studentId) === sid && (s.classroom === appState.activeClassroom || !s.classroom));
@@ -1159,6 +1221,7 @@ function openBonusModal(studentId, event) {
   const maxPost = subCfg.ratio === '80/20' ? 30 : 20;
   const rec = getOrCreateGradeRecord(st);
   const projectedPost = Math.min(maxPost, Math.round(((Number(rec.attPost) || 0) + (Number(rec.workPost) || 0) + total) * 10) / 10);
+  const roomStudents = getFilteredStudents();
 
   const historyHtml = entries.length > 0
     ? entries.map((e, idx) => `
@@ -1173,59 +1236,157 @@ function openBonusModal(studentId, event) {
       `).join('')
     : '<div class="bonus-empty">ยังไม่มีประวัติคะแนนพิเศษ (ไม่นับเป็นงานค้าง)</div>';
 
+  const bulkGridHtml = roomStudents.length > 0
+    ? roomStudents.map(rs => {
+        const rSid = String(rs.studentId || '');
+        const rTotal = getStudentBonusTotal(subj, room, rSid);
+        const searchHay = `${rs.no} ${rSid} ${rs.fullName}`.toLowerCase();
+        return `
+          <label class="bonus-bulk-item" data-search="${esc(searchHay)}">
+            <input type="checkbox" value="${esc(rSid)}" onchange="toggleBulkBonusItem(this)">
+            <span class="bonus-bulk-no">${rs.no}</span>
+            <span class="bonus-bulk-name">${esc(rs.fullName)}</span>
+            ${rTotal > 0 ? `<span class="bonus-bulk-existing">⭐+${rTotal}</span>` : ''}
+          </label>
+        `;
+      }).join('')
+    : '<div class="bonus-empty">ยังไม่มีรายชื่อนักเรียนในห้องนี้</div>';
+
+  const singleSubText = `เลขที่ ${st.no} • ${st.fullName} (${room})`;
+  const bulkSubText = `ห้อง ${room} • ทั้งหมด ${roomStudents.length} คน (แตะเลือกได้หลายคน)`;
+
   const modal = document.createElement('div');
   modal.id = 'bonus-points-modal';
   modal.className = 'modal-overlay';
   modal.onclick = (e) => { if (e.target === modal) closeBonusModal(); };
   modal.innerHTML = `
-    <div class="modal-content" style="max-width: 440px;" role="dialog" aria-modal="true" aria-label="คะแนนพิเศษ">
+    <div class="modal-content" style="max-width: ${initialTab === 'bulk' ? '560px' : '440px'};" role="dialog" aria-modal="true" aria-label="คะแนนพิเศษ">
       <div class="modal-header">
-        <div>
+        <div style="min-width: 0;">
           <h3 style="margin: 0; font-size: 1rem;">⭐ คะแนนพิเศษ</h3>
-          <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px;">
-            เลขที่ ${st.no} • ${esc(st.fullName)} (${esc(room)})
+          <div id="bonus-modal-subtitle"
+               data-single-text="${esc(singleSubText)}"
+               data-bulk-text="${esc(bulkSubText)}"
+               style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            ${esc(initialTab === 'bulk' ? bulkSubText : singleSubText)}
           </div>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" onclick="closeBonusModal()">✕</button>
       </div>
-      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.75rem;">
-        <div class="bonus-summary-bar">
-          <div>รวมคะแนนพิเศษ: <strong style="color: #B45309; font-size: 1.05rem;">+${total}</strong></div>
-          <div style="font-size: 0.75rem; color: var(--text-secondary);">รวมหลังกลางภาค: <strong>${projectedPost}/${maxPost}</strong></div>
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.65rem;">
+        <div class="bonus-tab-switch" role="tablist">
+          <button type="button" class="bonus-tab-btn ${initialTab !== 'bulk' ? 'active' : ''}" data-btab="single" onclick="switchBonusModalTab('single')">
+            👤 คนนี้
+          </button>
+          <button type="button" class="bonus-tab-btn ${initialTab === 'bulk' ? 'active' : ''}" data-btab="bulk" onclick="switchBonusModalTab('bulk')">
+            👥 หลายคน (${roomStudents.length} คน)
+          </button>
         </div>
 
         <div>
-          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.35rem;">เลือกคะแนนที่ต้องการเพิ่ม</div>
+          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">เลือกคะแนนที่ต้องการเพิ่ม</div>
           <div class="bonus-quick-grid">
             ${[1, 2, 3, 5].map(v => `
               <button type="button" class="bonus-quick-btn ${v === 1 ? 'active' : ''}" data-val="${v}" onclick="setBonusQuickScore(${v})">+${v}</button>
             `).join('')}
-            <input type="number" id="bonus-score-input" class="form-input bonus-custom-input" value="1" min="0.5" max="20" step="0.5" inputmode="decimal" aria-label="คะแนนพิเศษ">
+            <input type="number" id="bonus-score-input" class="form-input bonus-custom-input" value="1" min="0.5" max="20" step="0.5" inputmode="decimal" oninput="updateBulkBonusSubmitLabel()" aria-label="คะแนนพิเศษ">
           </div>
         </div>
 
         <div>
-          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.35rem;">เหตุผล (ไม่บังคับ)</div>
+          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">เหตุผล (ไม่บังคับ)</div>
           <div class="bonus-reason-chips">
             ${BONUS_REASON_PRESETS.map(r => `
               <button type="button" class="bonus-reason-chip" onclick="setBonusQuickNote('${escJsStr(r)}')">${esc(r)}</button>
             `).join('')}
           </div>
-          <input type="text" id="bonus-note-input" class="form-input" style="margin-top: 0.4rem;" placeholder="เช่น ตอบคำถาม, ช่วยงานห้อง..." maxlength="40">
+          <input type="text" id="bonus-note-input" class="form-input" style="margin-top: 0.38rem;" placeholder="เช่น ส่งก่อนเวลา, ร่วมกิจกรรม, ตอบคำถาม..." maxlength="40">
         </div>
 
-        <button type="button" class="btn btn-primary" style="width: 100%;" onclick="submitBonusEntry('${escJsStr(sid)}')">
-          ⭐ เพิ่มคะแนนพิเศษ
-        </button>
+        <!-- แท็บ 1: เฉพาะคนนี้ -->
+        <div id="bonus-pane-single" style="${initialTab === 'bulk' ? 'display: none;' : ''} display: flex; flex-direction: column; gap: 0.65rem;">
+          <div class="bonus-summary-bar">
+            <div>รวมคะแนนพิเศษ: <strong style="color: #B45309; font-size: 1.02rem;">+${total}</strong></div>
+            <div style="font-size: 0.75rem; color: var(--text-secondary);">รวมหลังกลางภาค: <strong>${projectedPost}/${maxPost}</strong></div>
+          </div>
 
-        <div>
-          <div style="font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.3rem;">ประวัติการให้ (${entries.length} ครั้ง)</div>
-          <div class="bonus-history-list">${historyHtml}</div>
+          <button type="button" class="btn btn-primary" style="width: 100%;" onclick="submitBonusEntry('${escJsStr(sid)}')">
+            ⭐ เพิ่มคะแนนพิเศษให้คนนี้
+          </button>
+
+          <div>
+            <div style="font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.3rem;">ประวัติการให้ (${entries.length} ครั้ง)</div>
+            <div class="bonus-history-list">${historyHtml}</div>
+          </div>
+        </div>
+
+        <!-- แท็บ 2: ให้หลายคนพร้อมกัน -->
+        <div id="bonus-pane-bulk" style="${initialTab === 'bulk' ? '' : 'display: none;'}">
+          <div class="bonus-bulk-toolbar">
+            <input type="search" class="form-input bonus-bulk-search" placeholder="🔍 ค้นหาเลขที่ / ชื่อ..." oninput="filterBulkBonusStudents(this.value)" aria-label="ค้นหานักเรียน">
+            <div class="bonus-bulk-actions">
+              <button type="button" class="bonus-mini-btn" onclick="toggleAllBulkBonusStudents(true)">เลือกทั้งหมด</button>
+              <button type="button" class="bonus-mini-btn" onclick="toggleAllBulkBonusStudents(false)">ล้าง</button>
+              <span class="bonus-bulk-count" id="bonus-bulk-count">เลือก 0 คน</span>
+            </div>
+          </div>
+          <div class="bonus-bulk-grid" id="bonus-bulk-grid">${bulkGridHtml}</div>
+          <button type="button" id="bonus-bulk-submit-btn" class="btn btn-primary" style="width: 100%; margin-top: 0.6rem;" disabled onclick="submitBulkBonus()">
+            ⭐ กรุณาเลือกนักเรียนอย่างน้อย 1 คน
+          </button>
         </div>
       </div>
     </div>
   `;
   document.body.appendChild(modal);
+  if (initialTab === 'bulk') updateBulkBonusSubmitLabel();
+}
+
+function submitBulkBonus() {
+  const scoreEl = document.getElementById('bonus-score-input');
+  const noteEl = document.getElementById('bonus-note-input');
+  const score = Math.round(((Number(scoreEl && scoreEl.value) || 0) + Number.EPSILON) * 10) / 10;
+  if (score <= 0 || score > 20) {
+    showToast('⚠️ กรุณาระบุคะแนนพิเศษระหว่าง 0.5 - 20');
+    return;
+  }
+  const checked = Array.from(document.querySelectorAll('#bonus-bulk-grid input[type="checkbox"]:checked'));
+  if (checked.length === 0) {
+    showToast('⚠️ กรุณาเลือกนักเรียนอย่างน้อย 1 คน');
+    return;
+  }
+  const note = ((noteEl && noteEl.value) || '').trim().slice(0, 40) || 'คะแนนพิเศษ';
+  const dateStr = formatBonusDateShort();
+
+  if (!appState.settings) appState.settings = {};
+  if (!appState.settings.bonusPoints || typeof appState.settings.bonusPoints !== 'object') {
+    appState.settings.bonusPoints = {};
+  }
+  const subj = appState.activeSubject;
+  const room = appState.activeClassroom;
+  const subCfg = getSubjectConfig(subj);
+
+  checked.forEach(cb => {
+    const sid = String(cb.value || '');
+    if (!sid) return;
+    const key = getBonusKey(subj, room, sid);
+    if (!Array.isArray(appState.settings.bonusPoints[key])) {
+      appState.settings.bonusPoints[key] = [];
+    }
+    appState.settings.bonusPoints[key].push({ s: score, n: note, d: dateStr });
+
+    const st = (appState.students || []).find(s => String(s.studentId) === sid && (s.classroom === room || !s.classroom));
+    if (st) {
+      const rec = getOrCreateGradeRecord(st);
+      appState.gradebook[key] = calculateGradeRecord(rec, subCfg.ratio);
+    }
+  });
+
+  saveLocalState();
+  scheduleAutoSync('full');
+  refreshViewsAfterBonusChange();
+  closeBonusModal();
+  showToast(`⭐ เพิ่มคะแนนพิเศษ +${score} ให้ ${checked.length} คนเรียบร้อยแล้ว`);
 }
 
 function submitBonusEntry(studentId) {

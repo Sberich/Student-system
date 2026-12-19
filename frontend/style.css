@@ -7823,6 +7823,182 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   border: 1px dashed var(--border-light);
 }
 
+/* Segmented Tabs inside Bonus Modal (คนนี้ / หลายคน) */
+.bonus-tab-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+}
+
+.bonus-tab-btn {
+  padding: 0.36rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 100ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.bonus-tab-btn.active {
+  background: var(--bg-surface);
+  color: var(--primary);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+
+.bonus-tab-btn:active {
+  transform: scale(0.97);
+}
+
+.bonus-bulk-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+
+.bonus-bulk-search {
+  flex: 1 1 150px;
+  min-width: 120px;
+  padding: 0.32rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.bonus-bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.bonus-mini-btn {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bonus-mini-btn:active {
+  transform: scale(0.96);
+}
+
+.bonus-bulk-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #B45309;
+  background: #FEF3C7;
+  padding: 0.18rem 0.48rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-bulk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+  max-height: 245px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px;
+}
+
+@media (max-width: 440px) {
+  .bonus-bulk-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bonus-bulk-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.48rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
+  font-size: 0.76rem;
+  cursor: pointer;
+  min-width: 0;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.bonus-bulk-item.selected {
+  background: #FFFBEB;
+  border-color: #D97706;
+}
+
+.bonus-bulk-item input[type="checkbox"] {
+  accent-color: #D97706;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.bonus-bulk-no {
+  font-weight: 700;
+  color: var(--text-secondary);
+  min-width: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.bonus-bulk-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-main);
+  flex: 1;
+}
+
+.bonus-bulk-existing {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #92400E;
+  background: #FEF3C7;
+  padding: 0 4px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-bulk-item.selected {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-bulk-count,
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-bulk-existing {
+  background: rgba(245, 158, 11, 0.22);
+  color: #FDE68A;
+}
+
 :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-trigger-btn {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(245, 158, 11, 0.45);

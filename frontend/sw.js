@@ -3,7 +3,7 @@
  * ให้บริการ Network-First สำหรับ App Shell เพื่อให้รับการอัปเดตล่าสุดเสมอ
  */
 
-const CACHE_NAME = 'smart-grade-v81';
+const CACHE_NAME = 'smart-grade-v82';
 const APP_SHELL = [
   './',
   './index.html',

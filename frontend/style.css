@@ -7587,5 +7587,266 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   }
 }
 
+/* =====================================================================
+   v82: Bonus Points (คะแนนพิเศษ — แยกขาดจากภาระงานหลัก)
+   ===================================================================== */
+.bonus-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+  padding: 0.28rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(254, 243, 199, 0.75);
+  color: #92400E;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.bonus-trigger-btn.has-bonus {
+  background: #FDE68A;
+  border-color: #D97706;
+  color: #78350F;
+}
+
+.bonus-trigger-btn:active {
+  transform: scale(0.97);
+}
+
+.student-bonus-chip {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.4;
+  background: #FEF3C7;
+  border: 1px solid #FCD34D;
+  color: #92400E;
+  white-space: nowrap;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.gb-bonus-badge {
+  display: block;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #B45309;
+  white-space: nowrap;
+}
+
+.matrix-table th.th-bonus-col {
+  background: #FFFBEB;
+  color: #92400E;
+}
+
+.matrix-table td.cell-bonus {
+  color: var(--text-muted, #94A3B8);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-table td.cell-bonus.has-bonus {
+  color: #B45309;
+  font-weight: 700;
+  background: #FFFBEB;
+}
+
+.bonus-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  font-size: 0.85rem;
+}
+
+.bonus-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 1.3fr;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.bonus-quick-btn {
+  padding: 0.42rem 0.25rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 100ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.bonus-quick-btn:active {
+  transform: scale(0.96);
+}
+
+.bonus-quick-btn.active {
+  background: #FEF3C7;
+  border-color: #D97706;
+  color: #92400E;
+}
+
+.bonus-custom-input {
+  text-align: center;
+  font-weight: 700;
+  padding: 0.38rem 0.3rem;
+}
+
+.bonus-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.bonus-reason-chip {
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bonus-reason-chip:active {
+  transform: scale(0.96);
+}
+
+.bonus-history-list {
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.bonus-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: var(--bg-subtle);
+  font-size: 0.8rem;
+}
+
+.bonus-entry-main {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.bonus-entry-score {
+  font-weight: 700;
+  color: #B45309;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-entry-note {
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.bonus-entry-date {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.bonus-del-btn {
+  border: none;
+  background: transparent;
+  color: #DC2626;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 2px 6px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.bonus-empty {
+  padding: 0.65rem;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-light);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-trigger-btn {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #FDE68A;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-trigger-btn.has-bonus {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #F59E0B;
+  color: #FEF3C7;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .student-bonus-chip {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #FDE68A;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .gb-bonus-badge {
+  color: #FCD34D;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table th.th-bonus-col,
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .matrix-table td.cell-bonus.has-bonus,
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bonus-summary-bar {
+  background: rgba(245, 158, 11, 0.14) !important;
+  border-color: rgba(245, 158, 11, 0.4) !important;
+  color: #FDE68A !important;
+}
+
+@media print {
+  .matrix-table th.th-bonus-col,
+  .matrix-table td.cell-bonus.has-bonus {
+    background: #FFFBEB !important;
+    color: #92400E !important;
+  }
+
+  .bonus-trigger-btn,
+  .student-bonus-chip,
+  .gb-bonus-badge {
+    display: none !important;
+  }
+}
+
 
 

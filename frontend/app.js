@@ -1084,6 +1084,222 @@ function syncAssignmentPeriodSettings() {
   appState.settings.assignmentPeriods = map;
 }
 
+// ----------------- คะแนนพิเศษ (Bonus Points — เก็บแยกใน Settings ไม่ปนภาระงานหลัก) -----------------
+const BONUS_REASON_PRESETS = ['ตอบคำถาม', 'ช่วยงานห้อง', 'นำเสนอดี', 'กิจกรรม', 'ตั้งใจเรียน'];
+
+function getBonusKey(subj, room, studentId) {
+  return `${subj || appState.activeSubject || ''}_${room || appState.activeClassroom || ''}_${String(studentId || '')}`;
+}
+
+function getStudentBonusEntries(subj, room, studentId) {
+  const map = appState.settings && appState.settings.bonusPoints;
+  if (!map || typeof map !== 'object') return [];
+  const key = getBonusKey(subj, room, studentId);
+  const arr = map[key];
+  return Array.isArray(arr) ? arr : [];
+}
+
+function getStudentBonusTotal(subj, room, studentId) {
+  const entries = getStudentBonusEntries(subj, room, studentId);
+  if (entries.length === 0) return 0;
+  let sum = 0;
+  for (let i = 0; i < entries.length; i++) {
+    sum += (Number(entries[i] && entries[i].s) || 0);
+  }
+  return Math.max(0, Math.round((sum + Number.EPSILON) * 10) / 10);
+}
+
+function formatBonusDateShort() {
+  const now = new Date();
+  return `${now.getDate()}/${now.getMonth() + 1}`;
+}
+
+function refreshViewsAfterBonusChange() {
+  const container = document.getElementById('app-view-container');
+  if (!container) return;
+  if (appState.activeTab === 'grading') renderGrading(container);
+  else if (appState.activeTab === 'gradebook') renderGradebook(container);
+  else if (appState.activeTab === 'report') renderReport(container);
+}
+
+function closeBonusModal() {
+  const el = document.getElementById('bonus-points-modal');
+  if (el) el.remove();
+}
+
+function setBonusQuickScore(val) {
+  const input = document.getElementById('bonus-score-input');
+  if (input) input.value = val;
+  document.querySelectorAll('.bonus-quick-btn').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.getAttribute('data-val')) === Number(val));
+  });
+}
+
+function setBonusQuickNote(text) {
+  const input = document.getElementById('bonus-note-input');
+  if (input) input.value = text;
+}
+
+function openBonusModal(studentId, event) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  const sid = String(studentId || '');
+  const st = (appState.students || []).find(s => String(s.studentId) === sid && (s.classroom === appState.activeClassroom || !s.classroom));
+  if (!st) {
+    showToast('⚠️ ไม่พบข้อมูลนักเรียน');
+    return;
+  }
+
+  closeBonusModal();
+
+  const subj = appState.activeSubject;
+  const room = appState.activeClassroom;
+  const entries = getStudentBonusEntries(subj, room, sid);
+  const total = getStudentBonusTotal(subj, room, sid);
+  const subCfg = getSubjectConfig(subj);
+  const maxPost = subCfg.ratio === '80/20' ? 30 : 20;
+  const rec = getOrCreateGradeRecord(st);
+  const projectedPost = Math.min(maxPost, Math.round(((Number(rec.attPost) || 0) + (Number(rec.workPost) || 0) + total) * 10) / 10);
+
+  const historyHtml = entries.length > 0
+    ? entries.map((e, idx) => `
+        <div class="bonus-entry-row">
+          <div class="bonus-entry-main">
+            <span class="bonus-entry-score">+${Number(e.s) || 0}</span>
+            <span class="bonus-entry-note">${esc(e.n || 'คะแนนพิเศษ')}</span>
+            <span class="bonus-entry-date">${esc(e.d || '')}</span>
+          </div>
+          <button type="button" class="bonus-del-btn" onclick="deleteBonusEntry('${escJsStr(sid)}', ${idx})" title="ลบรายการนี้">✕</button>
+        </div>
+      `).join('')
+    : '<div class="bonus-empty">ยังไม่มีประวัติคะแนนพิเศษ (ไม่นับเป็นงานค้าง)</div>';
+
+  const modal = document.createElement('div');
+  modal.id = 'bonus-points-modal';
+  modal.className = 'modal-overlay';
+  modal.onclick = (e) => { if (e.target === modal) closeBonusModal(); };
+  modal.innerHTML = `
+    <div class="modal-content" style="max-width: 440px;" role="dialog" aria-modal="true" aria-label="คะแนนพิเศษ">
+      <div class="modal-header">
+        <div>
+          <h3 style="margin: 0; font-size: 1rem;">⭐ คะแนนพิเศษ</h3>
+          <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px;">
+            เลขที่ ${st.no} • ${esc(st.fullName)} (${esc(room)})
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeBonusModal()">✕</button>
+      </div>
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        <div class="bonus-summary-bar">
+          <div>รวมคะแนนพิเศษ: <strong style="color: #B45309; font-size: 1.05rem;">+${total}</strong></div>
+          <div style="font-size: 0.75rem; color: var(--text-secondary);">รวมหลังกลางภาค: <strong>${projectedPost}/${maxPost}</strong></div>
+        </div>
+
+        <div>
+          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.35rem;">เลือกคะแนนที่ต้องการเพิ่ม</div>
+          <div class="bonus-quick-grid">
+            ${[1, 2, 3, 5].map(v => `
+              <button type="button" class="bonus-quick-btn ${v === 1 ? 'active' : ''}" data-val="${v}" onclick="setBonusQuickScore(${v})">+${v}</button>
+            `).join('')}
+            <input type="number" id="bonus-score-input" class="form-input bonus-custom-input" value="1" min="0.5" max="20" step="0.5" inputmode="decimal" aria-label="คะแนนพิเศษ">
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size: 0.78rem; font-weight: 600; margin-bottom: 0.35rem;">เหตุผล (ไม่บังคับ)</div>
+          <div class="bonus-reason-chips">
+            ${BONUS_REASON_PRESETS.map(r => `
+              <button type="button" class="bonus-reason-chip" onclick="setBonusQuickNote('${escJsStr(r)}')">${esc(r)}</button>
+            `).join('')}
+          </div>
+          <input type="text" id="bonus-note-input" class="form-input" style="margin-top: 0.4rem;" placeholder="เช่น ตอบคำถาม, ช่วยงานห้อง..." maxlength="40">
+        </div>
+
+        <button type="button" class="btn btn-primary" style="width: 100%;" onclick="submitBonusEntry('${escJsStr(sid)}')">
+          ⭐ เพิ่มคะแนนพิเศษ
+        </button>
+
+        <div>
+          <div style="font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.3rem;">ประวัติการให้ (${entries.length} ครั้ง)</div>
+          <div class="bonus-history-list">${historyHtml}</div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function submitBonusEntry(studentId) {
+  const sid = String(studentId || '');
+  const scoreEl = document.getElementById('bonus-score-input');
+  const noteEl = document.getElementById('bonus-note-input');
+  const score = Math.round(((Number(scoreEl && scoreEl.value) || 0) + Number.EPSILON) * 10) / 10;
+  if (score <= 0 || score > 20) {
+    showToast('⚠️ กรุณาระบุคะแนนพิเศษระหว่าง 0.5 - 20');
+    return;
+  }
+  const note = ((noteEl && noteEl.value) || '').trim().slice(0, 40) || 'คะแนนพิเศษ';
+
+  if (!appState.settings) appState.settings = {};
+  if (!appState.settings.bonusPoints || typeof appState.settings.bonusPoints !== 'object') {
+    appState.settings.bonusPoints = {};
+  }
+  const subj = appState.activeSubject;
+  const room = appState.activeClassroom;
+  const key = getBonusKey(subj, room, sid);
+  if (!Array.isArray(appState.settings.bonusPoints[key])) {
+    appState.settings.bonusPoints[key] = [];
+  }
+  appState.settings.bonusPoints[key].push({ s: score, n: note, d: formatBonusDateShort() });
+
+  // อัปเดตบันทึกคะแนนในหน้าตัดเกรดทันที
+  const st = (appState.students || []).find(s => String(s.studentId) === sid && (s.classroom === room || !s.classroom));
+  if (st) {
+    const rec = getOrCreateGradeRecord(st);
+    const subCfg = getSubjectConfig(subj);
+    appState.gradebook[key] = calculateGradeRecord(rec, subCfg.ratio);
+  }
+
+  saveLocalState();
+  scheduleAutoSync('full');
+  refreshViewsAfterBonusChange();
+  openBonusModal(sid);
+  showToast(`⭐ เพิ่มคะแนนพิเศษ +${score} เรียบร้อยแล้ว`);
+}
+
+function deleteBonusEntry(studentId, idx) {
+  const sid = String(studentId || '');
+  const subj = appState.activeSubject;
+  const room = appState.activeClassroom;
+  const key = getBonusKey(subj, room, sid);
+  const map = appState.settings && appState.settings.bonusPoints;
+  if (!map || !Array.isArray(map[key])) return;
+  if (idx < 0 || idx >= map[key].length) return;
+
+  map[key].splice(idx, 1);
+  if (map[key].length === 0) {
+    delete map[key];
+  }
+
+  const st = (appState.students || []).find(s => String(s.studentId) === sid && (s.classroom === room || !s.classroom));
+  if (st) {
+    const rec = getOrCreateGradeRecord(st);
+    const subCfg = getSubjectConfig(subj);
+    appState.gradebook[key] = calculateGradeRecord(rec, subCfg.ratio);
+  }
+
+  saveLocalState();
+  scheduleAutoSync('full');
+  refreshViewsAfterBonusChange();
+  openBonusModal(sid);
+  showToast('🗑️ ลบรายการคะแนนพิเศษแล้ว');
+}
+
+function toggleBonusInReport() {
+  appState.showBonusInReport = !appState.showBonusInReport;
+  const container = document.getElementById('app-view-container');
+  if (container) renderReport(container);
+}
+
 /**
  * คำนวณผลรวมคะแนนงานของนักเรียน 1 คน แยกเป็น ก่อนกลางภาค (pre) และ หลังกลางภาค (post)
  */
@@ -1626,12 +1842,13 @@ function renderGrading(container) {
             const searchHaystack = `${st.no} ${st.studentId} ${st.fullName}`.toLowerCase();
             const q = (appState.gradingSearchQuery || '').trim().toLowerCase();
             const isHiddenBySearch = q && !searchHaystack.includes(q);
+            const bonusTotal = getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, st.studentId);
 
             return `
               <div class="student-row ${isSelected ? 'selected' : ''}" data-sid="${esc(st.studentId)}" data-search="${esc(searchHaystack)}" style="${isHiddenBySearch ? 'display: none;' : ''}" onclick="${rowClickAction}">
                 <span class="student-no">${st.no}</span>
                 <span class="student-code col-code">${esc(st.studentId)}</span>
-                <span class="student-name">${esc(st.fullName)}</span>
+                <span class="student-name">${esc(st.fullName)}${bonusTotal > 0 ? ` <span class="student-bonus-chip" onclick="openBonusModal('${escJsStr(st.studentId)}', event)" title="ดู/แก้ไขคะแนนพิเศษ">⭐+${bonusTotal}</span>` : ''}</span>
                 <div>
                   <span class="status-badge ${isSubmitted ? 'submitted' : 'pending'}" onclick="toggleStudentStatus(event, '${escJsStr(st.studentId)}')">
                     ${isSubmitted ? '✓ ส่งแล้ว' : '✕ ค้างส่ง'}
@@ -1665,6 +1882,10 @@ function renderGrading(container) {
                 สถานะ: <strong>${activeSubmission.status}</strong> 
                 ${activeSubmission.score !== null && activeSubmission.score !== '' ? `| คะแนน: <strong style="color: var(--primary); font-size: 1.15rem;">${activeSubmission.score}</strong>` : ''}
               </div>
+              ${(() => {
+                const ab = getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, activeStudent.studentId);
+                return `<button type="button" class="bonus-trigger-btn ${ab > 0 ? 'has-bonus' : ''}" onclick="openBonusModal('${escJsStr(activeStudent.studentId)}', event)">⭐ คะแนนพิเศษ${ab > 0 ? ` (+${ab})` : ''}</button>`;
+              })()}
             </div>
 
             <div class="status-toggle-row">
@@ -2399,6 +2620,12 @@ function renderReport(container) {
     pagesToRender.push(activePage);
   }
 
+  const hasAnyBonus = currentStudents.some(st => getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, st.studentId) > 0);
+  if (typeof appState.showBonusInReport !== 'boolean') {
+    appState.showBonusInReport = hasAnyBonus;
+  }
+  const showBonusCol = hasAnyBonus && appState.showBonusInReport;
+
   const sheetsHtml = pagesToRender.map(pIdx => {
     const startIdx = pIdx * PAGE_SIZE;
     const pageCols = reportColumns.slice(startIdx, startIdx + PAGE_SIZE);
@@ -2456,6 +2683,7 @@ function renderReport(container) {
                 `;
               }).join('')}
               <th colspan="3" style="text-align: center;">สรุป</th>
+              ${showBonusCol ? '<th rowspan="2" class="task-header th-bonus-col" style="width: 42px; text-align: center;" data-tooltip="คะแนนพิเศษหลังกลางภาค (ไม่นับเป็นงานค้าง)">พิเศษ</th>' : ''}
             </tr>
             <tr>
               <th style="width: 28px; text-align: center; font-size: 0.75rem;">ส่ง</th>
@@ -2491,6 +2719,7 @@ function renderReport(container) {
               }).join('');
 
               const roundedScoreSum = Math.round((scoreSum + Number.EPSILON) * 10) / 10;
+              const bonusVal = showBonusCol ? getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, st.studentId) : 0;
 
               return `
                 <tr>
@@ -2501,6 +2730,7 @@ function renderReport(container) {
                   <td class="cell-sum-done" style="text-align: center;">${submittedSum}</td>
                   <td class="${pendingSum > 0 ? 'cell-sum-pending' : 'cell-sum-zero'}" style="text-align: center;">${pendingSum}</td>
                   <td class="cell-total" style="text-align: center;">${roundedScoreSum}/${maxScorePageSum}</td>
+                  ${showBonusCol ? `<td class="cell-bonus ${bonusVal > 0 ? 'has-bonus' : ''}" style="text-align: center;">${bonusVal > 0 ? `+${bonusVal}` : '-'}</td>` : ''}
                 </tr>
               `;
             }).join('')}
@@ -2556,6 +2786,11 @@ function renderReport(container) {
 
         <!-- เมนู Export & Print: แถวเดียว 4 ปุ่มบน Laptop / iPad / Tablet และ 2 แถวบนมือถือ -->
         <div class="report-actions-bar">
+          ${hasAnyBonus ? `
+            <button class="btn btn-secondary report-btn" onclick="toggleBonusInReport()" data-tooltip="แสดง/ซ่อนคอลัมน์คะแนนพิเศษ">
+              ${showBonusCol ? '⭐ ซ่อนพิเศษ' : '⭐ แสดงพิเศษ'}
+            </button>
+          ` : ''}
           <button class="btn btn-primary report-btn" onclick="triggerManualSync()" data-tooltip="สำรองคะแนนขึ้นชีท">
             💾 บันทึก Sheets
           </button>
@@ -2634,6 +2869,8 @@ function exportToCSV() {
     headerRow.push(`${a.title} [หลังกลางภาค] (เต็ม ${a.fullScore})`);
   });
   headerRow.push('ส่งแล้วรวม', 'ค้างส่งรวม', 'คะแนนรวม');
+  const hasAnyBonusCsv = currentStudents.some(st => getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, st.studentId) > 0);
+  if (hasAnyBonusCsv) headerRow.push('คะแนนพิเศษ (หลังกลางภาค)');
   csvContent += headerRow.map(h => `"${sanitizeCsvCell(h).replace(/"/g, '""')}"`).join(',') + '\r\n';
 
   currentStudents.forEach(st => {
@@ -2665,6 +2902,9 @@ function exportToCSV() {
 
     const roundedScoreSum = Math.round((scoreSum + Number.EPSILON) * 10) / 10;
     row.push(submittedSum, pendingSum, roundedScoreSum);
+    if (hasAnyBonusCsv) {
+      row.push(getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, st.studentId));
+    }
     csvContent += row.map(cell => `"${sanitizeCsvCell(cell).replace(/"/g, '""')}"`).join(',') + '\r\n';
   });
 
@@ -6269,7 +6509,8 @@ function calculateGradeRecord(rec, ratio) {
   const maxPost = is8020 ? 30 : 20;
   const attPost = Math.min(10, Math.max(0, Number(rec.attPost) || 0));
   const workPost = Math.max(0, Number(rec.workPost) || 0);
-  const sumPost = Math.min(maxPost, Math.round((attPost + workPost) * 10) / 10);
+  const bonusPost = getStudentBonusTotal(rec && rec.subject, rec && rec.classroom, rec && rec.studentId);
+  const sumPost = Math.min(maxPost, Math.round((attPost + workPost + bonusPost) * 10) / 10);
 
   // 4. รวมระหว่างภาค
   // สัดส่วน 70/30: เต็ม 70 = ก่อนกลาง (30) + กลางภาค (20) + หลังกลาง (20)
@@ -6342,6 +6583,7 @@ function calculateGradeRecord(rec, ratio) {
     midScore,
     attPost,
     workPost,
+    bonusPost,
     sumPost,
     termScore,
     finalRaw,
@@ -6424,6 +6666,10 @@ function getOrCreateGradeRecord(student) {
     } else if (rec._autoWorkPost && !rec.isManualWorkPost && rec.workPost !== 0) {
       rec.workPost = 0;
       rec._autoWorkPost = false;
+      changed = true;
+    }
+
+    if ((Number(rec.bonusPost) || 0) !== getStudentBonusTotal(subj, room, sid)) {
       changed = true;
     }
 
@@ -6662,7 +6908,12 @@ function updateGradebookRowDOM(sid, rec) {
 
   if (sumPreEl) sumPreEl.textContent = rec.sumPre;
   if (midScoreEl) midScoreEl.textContent = rec.midScore;
-  if (sumPostEl) sumPostEl.textContent = rec.sumPost;
+  if (sumPostEl) {
+    const bp = Number(rec.bonusPost) || 0;
+    sumPostEl.innerHTML = bp > 0
+      ? `${rec.sumPost}<span class="gb-bonus-badge" title="รวมคะแนนพิเศษ +${bp}">⭐+${bp}</span>`
+      : `${rec.sumPost}`;
+  }
   if (termScoreEl) termScoreEl.textContent = rec.termScore;
   if (finalScoreEl) finalScoreEl.textContent = rec.finalScore;
   if (totalScoreEl) totalScoreEl.textContent = rec.totalScore;
@@ -7046,7 +7297,7 @@ function renderGradebook(container) {
               onchange="updateGradebookCell('${sidJs}', 'workPost', this.value)" 
               >
           </td>
-          <td class="td-calc gb-sum-post">${rec.sumPost}</td>
+          <td class="td-calc gb-sum-post">${rec.sumPost}${(Number(rec.bonusPost) || 0) > 0 ? `<span class="gb-bonus-badge" title="รวมคะแนนพิเศษ +${rec.bonusPost}">⭐+${rec.bonusPost}</span>` : ''}</td>
 
           <!-- รวมระหว่างภาค -->
           <td class="td-term-total gb-term-score">${rec.termScore}</td>

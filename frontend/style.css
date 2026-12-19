@@ -691,7 +691,7 @@ body {
   justify-content: center;
   font-size: 1rem;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
   user-select: none;
 }
 
@@ -763,7 +763,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
 }
 
 .nav-tab-btn:hover {
@@ -860,7 +860,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  transition: all 0.12s ease;
+  transition: transform 0.12s ease, background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
 }
 
 .class-pill:hover {
@@ -965,7 +965,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
   font-family: inherit;
 }
 
@@ -1031,7 +1031,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
 }
 
@@ -1107,7 +1107,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
 }
 
@@ -1387,7 +1387,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.1s ease;
+  transition: transform 0.1s ease, background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease, opacity 0.1s ease, box-shadow 0.1s ease;
 }
 
 .numpad-btn:hover {
@@ -1593,6 +1593,9 @@ body {
   white-space: nowrap;
   padding-left: 5px;
   padding-right: 4px;
+  max-width: 195px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .matrix-table .tag-done {
@@ -1719,6 +1722,8 @@ body {
   font-weight: 700;
   background: var(--bg-subtle, #F8FAFC);
   color: var(--primary);
+  min-width: 48px;
+  white-space: nowrap;
 }
 
 .report-legend {
@@ -1917,7 +1922,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
 }
 
 .toast-action-btn:hover {
@@ -1948,7 +1953,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
 }
 
@@ -2044,7 +2049,7 @@ body {
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: transform 0.2s, background-color 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s, box-shadow 0.2s;
 }
 
 .ratio-btn.active {
@@ -2225,7 +2230,7 @@ body {
   border: 1px solid #CBD5E1;
   border-radius: 4px;
   background: #FFFFFF;
-  transition: all 0.15s;
+  transition: transform 0.15s, background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s, box-shadow 0.15s;
   font-family: inherit;
   box-sizing: border-box;
   -moz-appearance: textfield;
@@ -2417,7 +2422,7 @@ body {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
@@ -2442,7 +2447,7 @@ body {
   border-radius: 9999px;
   background: #F1F5F9;
   color: #64748B;
-  transition: all 0.2s;
+  transition: transform 0.2s, background-color 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s, box-shadow 0.2s;
 }
 
 .gb-room-pill.active .pill-count {
@@ -2692,7 +2697,7 @@ body {
     font-size: 0.68rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
     gap: 2px;
   }
 
@@ -3241,7 +3246,7 @@ body {
   color: var(--text-main);
   cursor: pointer;
   text-align: left;
-  transition: all var(--transition-fast);
+  transition: transform var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast), box-shadow var(--transition-fast);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3517,7 +3522,7 @@ body {
     touch-action: manipulation;
     user-select: none;
     margin-left: 4px;
-    transition: all var(--transition-fast);
+    transition: transform var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast), box-shadow var(--transition-fast);
   }
 
   .btn-score-dec:hover,
@@ -3629,7 +3634,7 @@ body {
   box-sizing: border-box;
   -moz-appearance: textfield;
   appearance: textfield;
-  transition: all var(--transition-fast);
+  transition: transform var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast), box-shadow var(--transition-fast);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
@@ -3694,7 +3699,7 @@ body {
     gap: 4px !important;
     align-items: center !important;
     justify-content: center !important;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
 
   :is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .bottom-nav-bar {
@@ -3725,7 +3730,7 @@ body {
     font-weight: 600 !important;
     cursor: pointer !important;
     white-space: nowrap !important;
-    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
 
   .bottom-nav-icon {
@@ -4169,7 +4174,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s;
+  transition: transform 0.15s, background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s, box-shadow 0.15s;
 }
 
 .gbf-close-btn:hover {
@@ -4235,7 +4240,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.1s ease;
+  transition: transform 0.1s ease, background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease, opacity 0.1s ease, box-shadow 0.1s ease;
   user-select: none;
   touch-action: manipulation;
 }
@@ -4527,7 +4532,7 @@ body {
   cursor: pointer;
   width: 100%;
   text-align: left;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
   box-shadow: var(--shadow-xs);
 }
 
@@ -5494,7 +5499,7 @@ body {
   align-items: center;
   text-align: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
   box-shadow: var(--shadow-xs);
   position: relative;
 }
@@ -5794,7 +5799,7 @@ body {
   border-radius: var(--radius-pill);
   cursor: pointer;
   user-select: none;
-  transition: all var(--transition-fast);
+  transition: transform var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .sub-room-chip:hover {
@@ -5862,7 +5867,7 @@ body {
   border: 1px solid var(--primary-border, rgba(37, 99, 235, 0.2));
   border-radius: var(--radius-pill);
   user-select: none;
-  transition: all var(--transition-fast);
+  transition: transform var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .sub-taught-chip .chip-del {
@@ -5877,7 +5882,7 @@ body {
   font-size: 0.68rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: transform var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast), box-shadow var(--transition-fast);
   margin-left: 2px;
 }
 
@@ -6291,7 +6296,7 @@ body {
   font-size: 0.79rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
   text-align: left;
   box-sizing: border-box;
 }
@@ -6675,6 +6680,9 @@ body {
   .matrix-table td.col-name {
     padding-left: 4px !important;
     padding-right: 3px !important;
+    max-width: 175px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
   .matrix-table th,
@@ -7346,7 +7354,11 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   .gb-bulk-att-btn,
   .gb-bulk-fill-btn,
   .copy-room-option,
-  .sync-status-indicator {
+  .sync-status-indicator,
+  .mode-btn,
+  .popover-trigger-btn,
+  .popover-menu-item,
+  .numpad-btn {
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
@@ -7362,7 +7374,11 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   .gb-sgs-opt,
   .gb-bulk-att-btn,
   .gb-bulk-fill-btn,
-  .action-compact-btn {
+  .action-compact-btn,
+  .mode-btn,
+  .popover-trigger-btn,
+  .popover-menu-item,
+  .numpad-btn {
     transition: transform 120ms var(--ease-apple),
                 background-color 150ms var(--ease-apple),
                 border-color 150ms var(--ease-apple),
@@ -7378,9 +7394,21 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   .gb-sgs-opt:active,
   .gb-bulk-att-btn:active,
   .gb-bulk-fill-btn:active,
-  .action-compact-btn:active {
+  .action-compact-btn:active,
+  .mode-btn:active,
+  .popover-trigger-btn:active,
+  .popover-menu-item:active,
+  .numpad-btn:active {
     transform: scale(var(--press-scale));
     transition-duration: 80ms;
+  }
+
+  /* Prevent long assignment title from pushing pill/arrow onto a second line */
+  #assignment-picker-btn .popover-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* 3. Capability-gated subtle hover refinement (no sticky hover on touch) */
@@ -7520,6 +7548,10 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
     .gb-bulk-att-btn,
     .gb-bulk-fill-btn,
     .action-compact-btn,
+    .mode-btn,
+    .popover-trigger-btn,
+    .popover-menu-item,
+    .numpad-btn,
     .modal-content,
     .modal-overlay,
     #gb-sgs-popover,

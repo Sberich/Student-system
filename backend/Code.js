@@ -655,7 +655,7 @@ function fetchAllData(ss) {
     const key = String(settingsValues[i][0] || '').trim();
     const val = settingsValues[i][1];
     if (key && key !== 'apiToken') {
-      if (key === 'subjects' || key === 'classrooms' || key === 'assignmentPeriods') {
+      if (key === 'subjects' || key === 'classrooms' || key === 'assignmentPeriods' || key === 'bonusPoints') {
         try { settings[key] = JSON.parse(val); } catch (e) { settings[key] = val; }
       } else {
         settings[key] = val;

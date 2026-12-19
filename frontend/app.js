@@ -1193,6 +1193,9 @@ function updateBulkBonusSubmitLabel() {
   const submitBtn = document.getElementById('bonus-bulk-submit-btn');
   const scoreEl = document.getElementById('bonus-score-input');
   const score = Math.round(((Number(scoreEl && scoreEl.value) || 0) + Number.EPSILON) * 10) / 10;
+  document.querySelectorAll('#bonus-points-modal .bonus-quick-btn').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.getAttribute('data-val')) === score);
+  });
   if (countBadge) countBadge.textContent = `${selected} คน`;
   if (submitBtn) {
     submitBtn.disabled = selected === 0;
@@ -2784,10 +2787,7 @@ function renderReport(container) {
   }
 
   const hasAnyBonus = currentStudents.some(st => getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, st.studentId) > 0);
-  if (typeof appState.showBonusInReport !== 'boolean') {
-    appState.showBonusInReport = hasAnyBonus;
-  }
-  const showBonusCol = hasAnyBonus && appState.showBonusInReport;
+  const showBonusCol = hasAnyBonus && appState.showBonusInReport !== false;
 
   const sheetsHtml = pagesToRender.map(pIdx => {
     const startIdx = pIdx * PAGE_SIZE;
@@ -2855,7 +2855,13 @@ function renderReport(container) {
             </tr>
           </thead>
           <tbody>
-            ${currentStudents.map(st => {
+            ${currentStudents.length === 0 ? `
+              <tr>
+                <td colspan="${3 + pageCols.length + 3 + (showBonusCol ? 1 : 0)}" style="text-align: center; padding: 1.5rem; color: var(--text-secondary);">
+                  ยังไม่มีรายชื่อนักเรียนในห้อง ${esc(appState.activeClassroom)}
+                </td>
+              </tr>
+            ` : currentStudents.map(st => {
               let submittedSum = 0;
               let pendingSum = 0;
               let scoreSum = 0;
@@ -2872,7 +2878,7 @@ function renderReport(container) {
                 const sub = appState.submissions[key];
                 if (sub && sub.status === 'ส่งแล้ว') {
                   submittedSum++;
-                  const sc = sub.score !== null && sub.score !== undefined && sub.score !== '' ? Number(sub.score) : 0;
+                  const sc = sub.score !== null && sub.score !== undefined && sub.score !== '' ? (Number(sub.score) || 0) : 0;
                   scoreSum += sc;
                   return `<td class="cell-score" style="text-align: center;">${sc}</td>`;
                 } else {
@@ -6168,8 +6174,28 @@ async function continuePullFromGoogleSheets(isManual) {
           if (typeof periodsObj === 'string') {
             try { periodsObj = JSON.parse(periodsObj); } catch (e) { periodsObj = {}; }
           }
-          if (periodsObj && typeof periodsObj === 'object') {
+          if (periodsObj && typeof periodsObj === 'object' && !Array.isArray(periodsObj)) {
             appState.settings.assignmentPeriods = periodsObj;
+          }
+        }
+        if (data.settings.bonusPoints !== undefined) {
+          let bonusObj = data.settings.bonusPoints;
+          if (typeof bonusObj === 'string') {
+            try { bonusObj = JSON.parse(bonusObj); } catch (e) { bonusObj = null; }
+          }
+          if (bonusObj && typeof bonusObj === 'object' && !Array.isArray(bonusObj)) {
+            appState.settings.bonusPoints = bonusObj;
+            // อัปเดต bonusPost/sumPost ของ record ที่ดึงมาทันทีให้ตรงกับข้อมูลคะแนนพิเศษล่าสุด
+            if (appState.gradebook && typeof appState.gradebook === 'object') {
+              Object.keys(appState.gradebook).forEach(k => {
+                const rec = appState.gradebook[k];
+                if (!rec) return;
+                const liveBonus = getStudentBonusTotal(rec.subject, rec.classroom, rec.studentId);
+                if ((Number(rec.bonusPost) || 0) !== liveBonus) {
+                  appState.gradebook[k] = calculateGradeRecord(rec);
+                }
+              });
+            }
           }
         }
       }
@@ -6350,6 +6376,9 @@ async function pushSettingsToBackend(currentToken = '', newToken = '') {
         subjects: appState.settings.subjects,
         classrooms: appState.settings.classrooms,
         assignmentPeriods: appState.settings.assignmentPeriods || {},
+        ...(appState.settings.bonusPoints && typeof appState.settings.bonusPoints === 'object' && !Array.isArray(appState.settings.bonusPoints)
+          ? { bonusPoints: appState.settings.bonusPoints }
+          : {}),
         spreadsheetUrl: appState.settings.spreadsheetUrl || ''
       }
     });
@@ -6405,7 +6434,10 @@ async function pushFullStateToBackend() {
           activeClassroom: appState.activeClassroom,
           subjects: appState.settings.subjects,
           classrooms: appState.settings.classrooms,
-          assignmentPeriods: appState.settings.assignmentPeriods || {}
+          assignmentPeriods: appState.settings.assignmentPeriods || {},
+          ...(appState.settings.bonusPoints && typeof appState.settings.bonusPoints === 'object' && !Array.isArray(appState.settings.bonusPoints)
+            ? { bonusPoints: appState.settings.bonusPoints }
+            : {})
         },
         students: appState.students,
         assignments: appState.assignments,

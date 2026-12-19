@@ -1876,16 +1876,18 @@ function renderGrading(container) {
         <div class="keypad-panel">
           ${activeStudent ? `
             <div class="active-student-card">
-              <div class="active-student-no">เลขที่ ${activeStudent.no} • รหัส ${esc(activeStudent.studentId)} • ห้อง ${esc(activeStudent.classroom)}</div>
+              <div class="active-student-top-row">
+                <div class="active-student-no">เลขที่ ${activeStudent.no} • รหัส ${esc(activeStudent.studentId)} • ห้อง ${esc(activeStudent.classroom)}</div>
+                ${(() => {
+                  const ab = getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, activeStudent.studentId);
+                  return `<button type="button" class="bonus-trigger-btn ${ab > 0 ? 'has-bonus' : ''}" onclick="openBonusModal('${escJsStr(activeStudent.studentId)}', event)">⭐ พิเศษ${ab > 0 ? ` +${ab}` : ''}</button>`;
+                })()}
+              </div>
               <div class="active-student-title">${esc(activeStudent.fullName)}</div>
               <div class="active-student-status-line" style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px;">
                 สถานะ: <strong>${activeSubmission.status}</strong> 
                 ${activeSubmission.score !== null && activeSubmission.score !== '' ? `| คะแนน: <strong style="color: var(--primary); font-size: 1.15rem;">${activeSubmission.score}</strong>` : ''}
               </div>
-              ${(() => {
-                const ab = getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, activeStudent.studentId);
-                return `<button type="button" class="bonus-trigger-btn ${ab > 0 ? 'has-bonus' : ''}" onclick="openBonusModal('${escJsStr(activeStudent.studentId)}', event)">⭐ คะแนนพิเศษ${ab > 0 ? ` (+${ab})` : ''}</button>`;
-              })()}
             </div>
 
             <div class="status-toggle-row">

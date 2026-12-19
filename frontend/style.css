@@ -7590,20 +7590,39 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
 /* =====================================================================
    v82: Bonus Points (คะแนนพิเศษ — แยกขาดจากภาระงานหลัก)
    ===================================================================== */
+.active-student-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.active-student-top-row .active-student-no {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+}
+
 .bonus-trigger-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  margin-top: 0.45rem;
-  padding: 0.28rem 0.65rem;
-  font-size: 0.78rem;
-  font-weight: 600;
+  gap: 0.2rem;
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 0.16rem 0.48rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
   font-family: inherit;
   border-radius: var(--radius-full);
   border: 1px solid rgba(245, 158, 11, 0.45);
-  background: rgba(254, 243, 199, 0.75);
+  background: rgba(254, 243, 199, 0.85);
   color: #92400E;
   cursor: pointer;
+  white-space: nowrap;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;

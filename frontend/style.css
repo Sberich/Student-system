@@ -600,6 +600,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
 body {
   font-family: 'Prompt', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--bg-app);
@@ -607,6 +613,8 @@ body {
   line-height: 1.5;
   font-feature-settings: "tnum";
   min-height: 100vh;
+  min-height: 100dvh;
+  overscroll-behavior: none;
   display: flex;
   flex-direction: column;
 }
@@ -7312,6 +7320,238 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   background: rgba(245, 158, 11, 0.15);
   padding: 1px 5px;
   border-radius: 4px;
+}
+
+/* =====================================================================
+   v78: Apple Design & Mobile-Native Polish Layer (UI/CSS Only)
+   - Scoped to @media screen so @media print stays untouched.
+   - Does not alter IDs, data-*, formulas, or sync logic.
+   ===================================================================== */
+@media screen {
+  :root {
+    --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring-soft: cubic-bezier(0.16, 1, 0.3, 1);
+    --press-scale: 0.97;
+  }
+
+  /* 1. Kill tap delay & accidental long-press selection ONLY on controls */
+  button,
+  a,
+  [role="button"],
+  .nav-tab-btn,
+  .bottom-nav-btn,
+  .report-page-btn,
+  .gb-grade-trigger,
+  .gb-sgs-opt,
+  .gb-bulk-att-btn,
+  .gb-bulk-fill-btn,
+  .copy-room-option,
+  .sync-status-indicator {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* 2. Instant pointer-down press feedback (tactile, zero-latency feel) */
+  .btn,
+  .nav-tab-btn,
+  .bottom-nav-btn,
+  .report-page-btn,
+  .gb-grade-trigger,
+  .gb-sgs-opt,
+  .gb-bulk-att-btn,
+  .gb-bulk-fill-btn,
+  .action-compact-btn {
+    transition: transform 120ms var(--ease-apple),
+                background-color 150ms var(--ease-apple),
+                border-color 150ms var(--ease-apple),
+                box-shadow 180ms var(--ease-apple),
+                opacity 120ms var(--ease-apple);
+  }
+
+  .btn:active,
+  .nav-tab-btn:active,
+  .bottom-nav-btn:active,
+  .report-page-btn:active,
+  .gb-grade-trigger:active,
+  .gb-sgs-opt:active,
+  .gb-bulk-att-btn:active,
+  .gb-bulk-fill-btn:active,
+  .action-compact-btn:active {
+    transform: scale(var(--press-scale));
+    transition-duration: 80ms;
+  }
+
+  /* 3. Capability-gated subtle hover refinement (no sticky hover on touch) */
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled) {
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+
+    .nav-tab-btn:hover:not(.active),
+    .report-page-btn:hover:not(.active) {
+      transform: translateY(-1px);
+    }
+  }
+
+  /* 4. Optical typography polish & crisp tabular numerals */
+  .brand-title {
+    letter-spacing: -0.02em;
+    font-optical-sizing: auto;
+  }
+
+  .report-header-title,
+  .card h2,
+  .card h3 {
+    letter-spacing: -0.015em;
+  }
+
+  .cell-score,
+  .cell-midterm,
+  .cell-total,
+  .cell-sum-done,
+  .cell-sum-pending,
+  .td-calc,
+  .gbf-val-num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 5. Safe-area insets & translucent chrome (Apple Materials) */
+  .app-header {
+    padding-top: calc(0.65rem + env(safe-area-inset-top, 0px));
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+    background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 0 1px 0 rgba(15, 23, 42, 0.05), 0 6px 20px rgba(15, 23, 42, 0.03);
+  }
+
+  .bottom-nav-bar {
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .gb-floating-keypad {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+
+  #toast-container {
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  @media (max-width: 900px) {
+    #toast-container {
+      bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  /* 6. Modal & Popover materialize entrance + scroll containment */
+  .modal-overlay {
+    overscroll-behavior: contain;
+    animation: appleFadeIn 160ms var(--ease-apple);
+  }
+
+  .modal-content {
+    max-height: min(90vh, 90dvh);
+    overscroll-behavior: contain;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2), 0 6px 18px rgba(15, 23, 42, 0.08);
+    animation: appleModalIn 220ms var(--ease-spring-soft);
+  }
+
+  .modal-body,
+  .copy-room-grid,
+  .gb-table-wrapper,
+  .table-responsive,
+  .report-view-container {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #gb-sgs-popover,
+  .gb-sgs-popover {
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.16),
+                0 3px 10px rgba(15, 23, 42, 0.06),
+                inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  @keyframes appleFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes appleModalIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.975);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  /* 7. Prevent iOS Safari input auto-zoom on touch devices (preserves compact Gradebook cells) */
+  @media (pointer: coarse) {
+    input[type="text"]:not(.gb-note-input),
+    input[type="search"],
+    input[type="password"],
+    input[type="url"],
+    input[type="email"],
+    input[type="tel"],
+    input[type="number"]:not(.gb-input):not(.gb-div-header-input),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+
+  /* 8. Accessibility: Reduced Motion, Reduced Transparency, High Contrast */
+  @media (prefers-reduced-motion: reduce) {
+    .btn,
+    .nav-tab-btn,
+    .bottom-nav-btn,
+    .report-page-btn,
+    .gb-grade-trigger,
+    .gb-sgs-opt,
+    .gb-bulk-att-btn,
+    .gb-bulk-fill-btn,
+    .action-compact-btn,
+    .modal-content,
+    .modal-overlay,
+    #gb-sgs-popover,
+    .gb-sgs-popover {
+      animation: none !important;
+      transition: opacity 150ms ease, background-color 150ms ease !important;
+      transform: none !important;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .app-header,
+    .bottom-nav-bar,
+    .gb-floating-keypad,
+    #gb-sgs-popover,
+    .gb-sgs-popover,
+    .modal-overlay {
+      background: var(--bg-surface) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .app-header,
+    .modal-content,
+    #gb-sgs-popover,
+    .gb-sgs-popover,
+    .btn {
+      border-width: 1.5px;
+    }
+  }
 }
 
 

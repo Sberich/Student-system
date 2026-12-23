@@ -7598,6 +7598,9 @@ function renderGradebook(container) {
           <button class="btn btn-secondary btn-sm" onclick="exportGradebookSGS()">
             <span>📤</span> ส่งออก SGS (CSV)
           </button>
+          <button type="button" class="btn btn-secondary btn-sm sgs-transfer-trigger-btn" onclick="openSgsTransferModal()" data-tooltip="คัดลอกชุดคะแนนห้องนี้ส่งไปวางในเว็บ SGS">
+            <span>🚀</span> ส่งไป SGS
+          </button>
           <button class="btn btn-secondary btn-sm" onclick="window.print()">
             <span>🖨️</span> พิมพ์ ปพ.5
           </button>
@@ -7899,6 +7902,207 @@ function exportGradebookSGS() {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast('📥 ส่งออกไฟล์คะแนน SGS เรียบร้อยแล้ว');
+}
+
+// ==========================================================================
+// ตัวช่วยส่งข้อมูลไปยังระบบ SGS (3 หน้า: ผลการเรียน, คุณลักษณะฯ, อ่านคิดวิเคราะห์)
+// อ่านค่าอย่างเดียว ไม่แก้ไขสูตรคำนวณหรือข้อมูลใน Smart Grade
+// ==========================================================================
+
+function extractRoomGroupNumber(roomName) {
+  const s = String(roomName || '').trim();
+  const mSlash = s.match(/\/(\d+)\s*$/);
+  if (mSlash) return mSlash[1];
+  const mNum = s.match(/(\d+)\s*$/);
+  return mNum ? mNum[1] : '';
+}
+
+function buildSgsTransferPayload(options = {}) {
+  const roundScores = options.roundScores !== false;
+  const students = getFilteredStudents();
+  const subj = getActiveSubjectObj();
+  const room = appState.activeClassroom || '';
+  const ratio = getSubjectConfig(appState.activeSubject).ratio || '70/30';
+
+  const fmt = (v) => {
+    const n = Math.max(0, Number(v) || 0);
+    return roundScores
+      ? Math.round(n + Number.EPSILON)
+      : Math.round((n + Number.EPSILON) * 10) / 10;
+  };
+
+  const mappedStudents = students.map(s => {
+    const rec = getOrCreateGradeRecord(s);
+    return {
+      no: Number(rec.no || s.no) || 0,
+      studentId: String(rec.studentId || s.studentId || '').trim(),
+      fullName: String(rec.fullName || s.fullName || '').trim(),
+      s1: fmt(rec.sumPre),
+      midterm: fmt(rec.midScore),
+      s10: fmt(rec.sumPost),
+      final: fmt(rec.finalScore),
+      totalScore: Number(rec.totalScore) || 0,
+      grade: String(rec.grade !== undefined && rec.grade !== null ? rec.grade : '0'),
+      sgsStatus: String(rec.sgsStatus || 'ปกติ'),
+      note: String(rec.note || '').trim().slice(0, 10)
+    };
+  });
+
+  return {
+    format: 'SMARTGRADE_SGS_V1',
+    exportedAt: new Date().toISOString(),
+    schoolName: String((appState.settings && appState.settings.schoolName) || ''),
+    academicYear: String((appState.settings && appState.settings.academicYear) || ''),
+    term: String((appState.settings && appState.settings.term) || ''),
+    subjectCode: String((subj && subj.code) || appState.activeSubject || '').trim(),
+    subjectName: String((subj && subj.name) || '').trim(),
+    classroom: room,
+    roomGroup: extractRoomGroupNumber(room),
+    ratio,
+    roundedToInt: roundScores,
+    students: mappedStudents
+  };
+}
+
+function closeSgsTransferModal() {
+  const el = document.getElementById('sgs-transfer-modal');
+  if (el) el.remove();
+}
+
+function renderSgsTransferPreviewRows(roundScores) {
+  const payload = buildSgsTransferPayload({ roundScores });
+  return payload.students.map(st => `
+    <tr>
+      <td class="sgs-col-num">${st.no}</td>
+      <td class="sgs-col-id">${esc(st.studentId)}</td>
+      <td class="sgs-col-name">${esc(st.fullName)}</td>
+      <td class="sgs-col-num">${st.s1}</td>
+      <td class="sgs-col-num">${st.midterm}</td>
+      <td class="sgs-col-num">${st.s10}</td>
+      <td class="sgs-col-num">${st.final}</td>
+      <td class="sgs-col-grade">${esc(st.grade)}</td>
+    </tr>
+  `).join('');
+}
+
+function toggleSgsRoundMode(checked) {
+  window._sgSgsRoundToInt = Boolean(checked);
+  const tbody = document.getElementById('sgs-transfer-preview-body');
+  if (tbody) {
+    tbody.innerHTML = renderSgsTransferPreviewRows(window._sgSgsRoundToInt);
+  }
+}
+
+function openSgsTransferModal() {
+  const students = getFilteredStudents();
+  if (students.length === 0) {
+    showToast('⚠️ ไม่มีข้อมูลนักเรียนในห้องนี้สำหรับส่งไป SGS');
+    return;
+  }
+
+  closeSgsTransferModal();
+  if (typeof window._sgSgsRoundToInt !== 'boolean') {
+    window._sgSgsRoundToInt = true;
+  }
+  const roundToInt = window._sgSgsRoundToInt;
+  const subj = getActiveSubjectObj();
+  const room = appState.activeClassroom || '';
+  const ratio = getSubjectConfig(appState.activeSubject).ratio || '70/30';
+  const maxPost = ratio === '80/20' ? 30 : 20;
+  const maxFinal = ratio === '80/20' ? 20 : 30;
+
+  const modal = document.createElement('div');
+  modal.id = 'sgs-transfer-modal';
+  modal.className = 'modal-overlay';
+  modal.onclick = (e) => { if (e.target === modal) closeSgsTransferModal(); };
+  modal.innerHTML = `
+    <div class="modal-content sgs-transfer-dialog" role="dialog" aria-modal="true" aria-label="ส่งข้อมูลไปเว็บ SGS">
+      <div class="modal-header">
+        <div style="min-width: 0;">
+          <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700;">🚀 ส่งข้อมูลไปเว็บ SGS</h3>
+          <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            ${esc(subj.code || '')} ${esc(subj.name || '')} • ห้อง ${esc(room)} (${students.length} คน • สัดส่วน ${esc(ratio)})
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeSgsTransferModal()">✕</button>
+      </div>
+
+      <div class="modal-body sgs-transfer-body">
+        <div class="sgs-transfer-info">
+          คัดลอก 1 ครั้ง ใช้ได้กับ SGS ทั้ง 3 หน้า: <strong>บันทึกผลการเรียน</strong>, <strong>คุณลักษณะอันพึงประสงค์</strong>, และ <strong>อ่าน คิดวิเคราะห์ เขียน</strong> (ไม่กระทบสูตรคะแนนเดิม)
+        </div>
+
+        <label class="sgs-transfer-option">
+          <input type="checkbox" id="sgs-round-int-chk" ${roundToInt ? 'checked' : ''} onchange="toggleSgsRoundMode(this.checked)">
+          <span>ปัดคะแนนเป็นจำนวนเต็มก่อนส่ง (แนะนำสำหรับ SGS)</span>
+        </label>
+
+        <div class="sgs-preview-table-wrap">
+          <table class="sgs-preview-table">
+            <thead>
+              <tr>
+                <th class="sgs-col-num">เลขที่</th>
+                <th class="sgs-col-id">รหัส</th>
+                <th class="sgs-col-name">ชื่อ-สกุล</th>
+                <th class="sgs-col-num">ช่อง 1<br><small>(30)</small></th>
+                <th class="sgs-col-num">กลางภาค<br><small>(20)</small></th>
+                <th class="sgs-col-num">ช่อง 10<br><small>(${maxPost})</small></th>
+                <th class="sgs-col-num">ปลายภาค<br><small>(${maxFinal})</small></th>
+                <th class="sgs-col-grade">เกรด</th>
+              </tr>
+            </thead>
+            <tbody id="sgs-transfer-preview-body">
+              ${renderSgsTransferPreviewRows(roundToInt)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeSgsTransferModal()">ปิด</button>
+        <button type="button" class="btn btn-primary" onclick="copySgsTransferPayload()">
+          📋 คัดลอกชุดข้อมูลส่ง SGS
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+}
+
+function copySgsTransferPayload() {
+  const payload = buildSgsTransferPayload({ roundScores: window._sgSgsRoundToInt !== false });
+  const jsonStr = JSON.stringify(payload);
+  const doneMsg = `✅ คัดลอกชุดข้อมูลส่ง SGS (${payload.students.length} คน) แล้ว — เปิดหน้า SGS แล้วกดวางในตัวช่วยได้เลย`;
+
+  const fallbackCopy = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = jsonStr;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) showToast(doneMsg);
+      else showToast('⚠️ ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาลองอีกครั้ง');
+    } catch (err) {
+      showToast('⚠️ คัดลอกไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'));
+    }
+  };
+
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(jsonStr).then(() => {
+      showToast(doneMsg);
+    }).catch(() => {
+      fallbackCopy();
+    });
+  } else {
+    fallbackCopy();
+  }
 }
 
 

@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Smart Grade → SGS Helper",
+  "version": "1.0.0",
+  "description": "ผู้ช่วยนำเข้าคะแนนและผลประเมินจาก Smart Grade ลงระบบ SGS สพฐ. (ทำงานในเครื่อง 100% ไม่ขอรหัสผ่าน)",
+  "icons": {
+    "128": "icon-192.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://sgs.bopp-obec.info/sgs/TblTranscripts/*",
+        "https://sgs.bopp-obec.info/sgs/TblTranscriptsQ/*",
+        "https://sgs.bopp-obec.info/sgs/TblTranscriptsL/*"
+      ],
+      "js": [
+        "page-bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://sgs.bopp-obec.info/sgs/TblTranscripts/*",
+        "https://sgs.bopp-obec.info/sgs/TblTranscriptsQ/*",
+        "https://sgs.bopp-obec.info/sgs/TblTranscriptsL/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "world": "ISOLATED",
+      "run_at": "document_idle"
+    }
+  ]
+}

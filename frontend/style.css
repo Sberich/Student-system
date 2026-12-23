@@ -8229,5 +8229,166 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   }
 }
 
+/* ==========================================================================
+   SGS Transfer Modal (ส่งข้อมูลไปเว็บ SGS — Read-Only Preview & Copy)
+   ========================================================================== */
+
+.sgs-transfer-trigger-btn {
+  border-color: rgba(15, 118, 110, 0.4);
+  color: #0F766E;
+  background: rgba(20, 184, 166, 0.1);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sgs-transfer-trigger-btn:hover {
+    background: rgba(20, 184, 166, 0.18);
+    border-color: #0F766E;
+  }
+}
+
+.sgs-transfer-dialog {
+  max-width: 680px;
+}
+
+.sgs-transfer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.sgs-transfer-info {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  padding: 0.6rem 0.78rem;
+  border-radius: var(--radius-md);
+  background: rgba(14, 116, 144, 0.08);
+  border: 1px solid rgba(14, 116, 144, 0.25);
+  color: var(--text-primary);
+}
+
+.sgs-transfer-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+  padding: 0.2rem 0;
+}
+
+.sgs-transfer-option input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.sgs-preview-table-wrap {
+  max-height: 44vh;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--card-bg, var(--bg-card, #FFFFFF));
+}
+
+.sgs-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sgs-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-surface, var(--bg-secondary, #F8FAFC));
+  color: var(--text-primary);
+  font-weight: 700;
+  padding: 0.45rem 0.35rem;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.sgs-preview-table thead th small {
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+}
+
+.sgs-preview-table tbody td {
+  padding: 0.38rem 0.35rem;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.sgs-preview-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.sgs-col-num {
+  text-align: center;
+  width: 58px;
+}
+
+.sgs-col-id {
+  text-align: center;
+  width: 68px;
+  white-space: nowrap;
+}
+
+.sgs-col-name {
+  text-align: left;
+  min-width: 140px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sgs-col-grade {
+  text-align: center;
+  font-weight: 700;
+  width: 52px;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .sgs-transfer-trigger-btn {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.42);
+  color: #99F6E4;
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .sgs-transfer-info {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: var(--text-primary);
+}
+
+@media (max-width: 600px) {
+  .sgs-transfer-dialog {
+    max-width: 96vw;
+  }
+
+  .sgs-preview-table {
+    font-size: 0.74rem;
+  }
+
+  .sgs-col-name {
+    min-width: 112px;
+    max-width: 148px;
+  }
+}
+
+@media print {
+  #sgs-transfer-modal,
+  .sgs-transfer-trigger-btn {
+    display: none !important;
+  }
+}
+
 
 

@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const ALLOWED_ORIGIN = 'https://sgs.bopp-obec.info';
+  const ORIGIN_RE = /^https?:\/\/([a-z0-9-]+\.)?bopp-obec\.info$/i;
+  const PAGE_ORIGIN = window.location.origin;
   const MAIN_COL_DEFS = [
     { key: 'S1', payloadKey: 's1', label: 'ช่อง 1 (ก่อนกลาง)', checkboxId: 'ctl00_PageContent_Check1', defaultChecked: true },
     { key: 'Midterm', payloadKey: 'midterm', label: 'กลางภาค', checkboxId: 'ctl00_PageContent_CheckM', defaultChecked: true },
@@ -42,7 +43,7 @@
   const bridgePending = new Map();
 
   window.addEventListener('message', (event) => {
-    if (event.source !== window || event.origin !== ALLOWED_ORIGIN) return;
+    if (event.source !== window || !ORIGIN_RE.test(event.origin) || event.origin !== PAGE_ORIGIN) return;
     const msg = event.data;
     if (!msg || msg.__sgSgsBridge !== true || msg.dir !== 'to-ext') return;
     const resolver = bridgePending.get(msg.reqId);
@@ -65,7 +66,7 @@
       });
       window.postMessage(
         Object.assign({ __sgSgsBridge: true, dir: 'to-page', reqId, action }, data),
-        ALLOWED_ORIGIN
+        PAGE_ORIGIN
       );
     });
   }
@@ -90,9 +91,9 @@
 
   function detectPageMode() {
     const p = String(window.location.pathname || '');
-    if (/\/TblTranscriptsQ\//i.test(p)) return 'Q';
-    if (/\/TblTranscriptsL\//i.test(p)) return 'L';
-    if (/\/TblTranscripts\//i.test(p)) return 'MAIN';
+    if (/\/TblTranscriptsQ\//i.test(p) || document.querySelector('input[id*="TblTranscriptsQTableControlRepeater"]')) return 'Q';
+    if (/\/TblTranscriptsL\//i.test(p) || document.querySelector('input[id*="TblTranscriptsLTableControlRepeater"]')) return 'L';
+    if (/\/TblTranscripts\//i.test(p) || document.querySelector('input[id*="TblTranscriptsTableControlRepeater"]')) return 'MAIN';
     return null;
   }
 
@@ -1068,7 +1069,25 @@
     bindEvents(root);
   }
 
-  if (state.mode) {
-    render();
+  function initWidget() {
+    if (!document.body) return;
+    const detected = detectPageMode();
+    if (detected) {
+      state.mode = detected;
+      render();
+    }
+  }
+
+  if (document.body) {
+    initWidget();
+  } else {
+    document.addEventListener('DOMContentLoaded', initWidget, { once: true });
+  }
+
+  // เผื่อหน้า ASP.NET UpdatePanel โหลดตารางช้ากว่าเล็กน้อย
+  if (!state.mode) {
+    setTimeout(() => {
+      if (!state.mode) initWidget();
+    }, 1000);
   }
 })();

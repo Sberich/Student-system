@@ -5,10 +5,12 @@
 }
 
 #sg-sgs-root {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 99999;
+  position: fixed !important;
+  right: 16px !important;
+  bottom: 16px !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  visibility: visible !important;
   color: #0F172A;
   font-size: 13px;
   line-height: 1.4;

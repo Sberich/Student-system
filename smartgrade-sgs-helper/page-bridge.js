@@ -1,13 +1,14 @@
 (() => {
   'use strict';
 
-  const ALLOWED_ORIGIN = 'https://sgs.bopp-obec.info';
+  const ORIGIN_RE = /^https?:\/\/([a-z0-9-]+\.)?bopp-obec\.info$/i;
+  const PAGE_ORIGIN = window.location.origin;
   const SAVE_TIMEOUT_MS = 15000;
 
   function reply(reqId, payload) {
     window.postMessage(
       Object.assign({ __sgSgsBridge: true, dir: 'to-ext', reqId }, payload),
-      ALLOWED_ORIGIN
+      PAGE_ORIGIN
     );
   }
 
@@ -92,7 +93,7 @@
 
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
-    if (event.origin !== ALLOWED_ORIGIN) return;
+    if (!ORIGIN_RE.test(event.origin) || event.origin !== PAGE_ORIGIN) return;
     const msg = event.data;
     if (!msg || msg.__sgSgsBridge !== true || msg.dir !== 'to-page') return;
 

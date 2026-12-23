@@ -8390,5 +8390,85 @@ button.gb-grade-trigger:focus-visible .gb-grade-badge {
   }
 }
 
+/* ==========================================================================
+   Single-Row Flexible Gradebook Toolbar (Desktop) & Settings Excel Export Card
+   ========================================================================== */
+
+@media (min-width: 960px) {
+  .gradebook-toolbar {
+    flex-wrap: nowrap;
+    gap: 0.45rem;
+    padding: 0.45rem 0.65rem;
+  }
+
+  .gradebook-toolbar .ratio-toolbar-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 0.3rem;
+  }
+
+  .gradebook-toolbar .ratio-btn {
+    padding: 3px 10px;
+    font-size: 0.78rem;
+  }
+
+  .gradebook-toolbar .gb-search-box {
+    flex: 1 1 130px;
+    min-width: 115px;
+    max-width: 230px;
+  }
+
+  .gradebook-toolbar .gb-action-btn-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 0.3rem;
+  }
+
+  .gradebook-toolbar .gb-action-btn-group .btn {
+    padding: 0.34rem 0.56rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 960px) and (max-width: 1140px) {
+  .gradebook-toolbar .ratio-pill-hint {
+    display: none;
+  }
+}
+
+.cfg-action-card-export {
+  margin-top: 0.85rem;
+  background: rgba(15, 118, 110, 0.06);
+  border: 1px solid rgba(15, 118, 110, 0.25);
+}
+
+.cfg-export-title {
+  color: #0F766E;
+}
+
+.cfg-export-xlsx-btn {
+  background: #0F766E;
+  border-color: #0F766E;
+  color: #FFFFFF;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cfg-export-xlsx-btn:hover {
+    background: #0D9488;
+    border-color: #0D9488;
+  }
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .cfg-action-card-export {
+  background: rgba(45, 212, 191, 0.1);
+  border-color: rgba(45, 212, 191, 0.35);
+}
+
+:is([data-theme="dark"], [data-theme="emerald"], [data-theme="autumn"]) .cfg-export-title {
+  color: #5EEAD4;
+}
+
 
 

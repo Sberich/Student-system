@@ -4969,6 +4969,29 @@ function renderSettings(container) {
         </div>
       </div>
 
+      <!-- ส่วนที่ 3: ส่งออกหลักฐานผลการเรียนทั้งหมด (Excel .xlsx) -->
+      <div class="cfg-action-card cfg-action-card-export">
+        <div class="cfg-action-header">
+          <h4 class="cfg-action-title cfg-export-title">
+            <span>📊</span> ส่งออกหลักฐานผลการเรียนทั้งหมด (Excel .xlsx)
+          </h4>
+          <p class="cfg-action-desc">
+            ส่งออกคะแนนและเกรดทุกรายวิชา ทุกห้อง รวมเป็นไฟล์ Excel (.xlsx) ไฟล์เดียว (ชีทสรุปภาพรวม + แยกชีทตามรายวิชา) สำหรับสำรองและเก็บเป็นหลักฐานตอนปิดภาคเรียน
+          </p>
+        </div>
+
+        <div class="cfg-action-grid" style="margin-top: 0.65rem;">
+          <div class="cfg-action-item">
+            <button type="button" class="btn btn-primary cfg-action-btn cfg-export-xlsx-btn" onclick="exportAllGradesToExcel()">
+              📊 ส่งออก Excel หลักฐานเกรดทั้งหมด (.xlsx)
+            </button>
+            <div class="cfg-action-hint">
+              อ่านข้อมูลอย่างเดียว ไม่กระทบคะแนนเดิม • เปิดได้ทันทีใน Excel และ Google Sheets
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div style="margin-top: 1.25rem; border-top: 1px solid var(--border-light); padding-top: 0.85rem; display: flex; justify-content: space-between; align-items: center;">
         <a href="javascript:void(0)" onclick="openSpreadsheetInGoogleDrive()" style="color: var(--primary); text-decoration: none; font-size: 0.85rem; font-weight: 500; cursor: pointer;">
           📊 เปิดดูชีทจริงใน Google Drive ↗
@@ -7595,9 +7618,6 @@ function renderGradebook(container) {
             <span>💾</span> บันทึก ${esc(appState.activeClassroom)}
           </button>
 
-          <button class="btn btn-secondary btn-sm" onclick="exportGradebookSGS()">
-            <span>📤</span> ส่งออก SGS (CSV)
-          </button>
           <button type="button" class="btn btn-secondary btn-sm sgs-transfer-trigger-btn" onclick="openSgsTransferModal()" data-tooltip="คัดลอกชุดคะแนนห้องนี้ส่งไปวางในเว็บ SGS">
             <span>🚀</span> ส่งไป SGS
           </button>
@@ -8102,6 +8122,262 @@ function copySgsTransferPayload() {
     });
   } else {
     fallbackCopy();
+  }
+}
+
+// ==========================================================================
+// ส่งออกหลักฐานผลการเรียนทั้งหมดทุกรายวิชา ทุกห้อง เป็นไฟล์ Excel (.xlsx) เดียว
+// แยกชีทตามรายวิชา + ชีทสรุปภาพรวม (อ่านข้อมูลอย่างเดียว ไม่กระทบสูตรเดิม)
+// ==========================================================================
+
+let _xlsxLoaderPromise = null;
+function loadXlsxExporter() {
+  if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {
+    return Promise.resolve(window.SmartGradeXlsx);
+  }
+  if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
+  _xlsxLoaderPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'xlsx-export.js?v=88';
+    script.async = true;
+    script.onload = () => {
+      if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {
+        resolve(window.SmartGradeXlsx);
+      } else {
+        _xlsxLoaderPromise = null;
+        reject(new Error('ไม่พบโมดูลส่งออก Excel (xlsx-export.js)'));
+      }
+    };
+    script.onerror = () => {
+      _xlsxLoaderPromise = null;
+      reject(new Error('โหลดไฟล์ xlsx-export.js ไม่สำเร็จ'));
+    };
+    document.head.appendChild(script);
+  });
+  return _xlsxLoaderPromise;
+}
+
+function computeReadOnlyGradeRecordForExport(subjCode, room, student) {
+  const sid = String((student && student.studentId) || '');
+  const key = subjCode + '_' + room + '_' + sid;
+  const subCfg = getSubjectConfig(subjCode);
+  const work = computeStudentAssignmentWorkScores(subjCode, room, sid);
+  const existing = (appState.gradebook && appState.gradebook[key]) || null;
+
+  const rec = existing
+    ? { ...existing, subject: subjCode, classroom: room, studentId: sid, no: student.no || existing.no || 1, fullName: student.fullName || existing.fullName || '' }
+    : {
+        subject: subjCode,
+        classroom: room,
+        studentId: sid,
+        no: student.no || 1,
+        fullName: student.fullName || '',
+        attPre: 0,
+        workPre: work.workPre,
+        midRaw: 0,
+        midHelp: 0,
+        attPost: 0,
+        workPost: work.workPost,
+        finalRaw: 0,
+        finalDiv: subCfg.finalDivisor || 2,
+        finalHelp: 0,
+        sgsStatus: 'ปกติ',
+        note: '',
+        isManualWork: false,
+        _autoWork: work.preCount > 0,
+        isManualWorkPost: false,
+        _autoWorkPost: work.postCount > 0
+      };
+
+  if (existing) {
+    if (work.preCount > 0 && !rec.isManualWork) rec.workPre = work.workPre;
+    else if (work.preCount === 0 && rec._autoWork && !rec.isManualWork) rec.workPre = 0;
+
+    if (work.postCount > 0 && !rec.isManualWorkPost) rec.workPost = work.workPost;
+    else if (work.postCount === 0 && rec._autoWorkPost && !rec.isManualWorkPost) rec.workPost = 0;
+  }
+
+  return calculateGradeRecord(rec, subCfg.ratio);
+}
+
+async function exportAllGradesToExcel() {
+  try {
+    showToast('⏳ กำลังสร้างไฟล์ Excel หลักฐานเกรดทั้งหมด...');
+    const exporter = await loadXlsxExporter();
+
+    const subjects = (appState.settings && Array.isArray(appState.settings.subjects) && appState.settings.subjects.length > 0)
+      ? appState.settings.subjects
+      : DEFAULT_SUBJECTS;
+
+    const summaryHeaders = [
+      'รหัสวิชา', 'ชื่อวิชา', 'สัดส่วน', 'ห้องเรียน', 'นักเรียน (คน)', 'คะแนนเฉลี่ย',
+      'เกรด 4', '3.5', '3', '2.5', '2', '1.5', '1', '0', 'ร', 'มส', 'ขส', 'ผ', 'มผ',
+      'เกรด 3+ (คน)', 'ร้อยละ 3+ (%)'
+    ];
+    const summaryRows = [summaryHeaders];
+    const summaryColWidths = [12, 24, 9, 10, 12, 12, 8, 7, 7, 7, 7, 7, 7, 7, 6, 6, 6, 6, 6, 12, 12];
+
+    const gradeHeaders = [
+      'ห้องเรียน', 'เลขที่', 'รหัสประจำตัว', 'ชื่อ-นามสกุล',
+      'มา_ก่อนกลาง', 'งาน_ก่อนกลาง', 'รวมก่อนกลาง',
+      'กลางภาค_ข้อเขียน', 'กลางภาค_คะแนน', 'สรุปกลางภาค',
+      'มา_หลังกลาง', 'งาน_หลังกลาง', 'คะแนนพิเศษ', 'รวมหลังกลาง',
+      'รวมระหว่างภาค',
+      'ปลายภาค_ข้อเขียน', 'ปลายภาค_ตัวหาร', 'ปลายภาค_คะแนน', 'สรุปปลายภาค',
+      'คะแนนรวม100', 'เกรด', 'สถานะ_SGS', 'หมายเหตุ'
+    ];
+    const gradeColWidths = [10, 7, 13, 24, 11, 11, 11, 13, 12, 11, 11, 11, 10, 11, 12, 13, 11, 12, 11, 12, 8, 10, 18];
+
+    const subjectSheets = [];
+    const grandDist = { '4': 0, '3.5': 0, '3': 0, '2.5': 0, '2': 0, '1.5': 0, '1': 0, '0': 0, 'ร': 0, 'มส': 0, 'ขส': 0, 'ผ': 0, 'มผ': 0 };
+    let grandTotalStudents = 0;
+    let grandScoreSum = 0;
+    let totalRoomRows = 0;
+
+    subjects.forEach((sub) => {
+      if (!sub || !sub.code) return;
+      const subjCode = String(sub.code).trim();
+      const subjName = String(sub.name || '').trim();
+      const subCfg = getSubjectConfig(subjCode);
+      const ratio = subCfg.ratio || '70/30';
+      const rooms = sortClassroomNames(getClassroomsForSubject(subjCode));
+
+      const rows = [gradeHeaders];
+      let subjectStudentCount = 0;
+
+      rooms.forEach((room) => {
+        const roomStudents = (appState.students || [])
+          .filter(s => s.classroom === room)
+          .slice()
+          .sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0));
+
+        if (roomStudents.length === 0) return;
+
+        const dist = { '4': 0, '3.5': 0, '3': 0, '2.5': 0, '2': 0, '1.5': 0, '1': 0, '0': 0, 'ร': 0, 'มส': 0, 'ขส': 0, 'ผ': 0, 'มผ': 0 };
+        let scoreSum = 0;
+
+        roomStudents.forEach((st) => {
+          const rec = computeReadOnlyGradeRecordForExport(subjCode, room, st);
+          const gKey = String(rec.grade || '0');
+          if (dist[gKey] !== undefined) dist[gKey]++;
+          if (grandDist[gKey] !== undefined) grandDist[gKey]++;
+          scoreSum += Number(rec.totalScore) || 0;
+          grandScoreSum += Number(rec.totalScore) || 0;
+          subjectStudentCount++;
+          grandTotalStudents++;
+
+          rows.push([
+            room,
+            Number(rec.no || st.no) || '',
+            { v: String(rec.studentId || ''), t: 's', s: 2 },
+            { v: String(rec.fullName || ''), t: 's', s: 3 },
+            Number(rec.attPre) || 0,
+            Number(rec.workPre) || 0,
+            Number(rec.sumPre) || 0,
+            Number(rec.midRaw) || 0,
+            Number(rec.midHelp) || 0,
+            Number(rec.midScore) || 0,
+            Number(rec.attPost) || 0,
+            Number(rec.workPost) || 0,
+            Number(rec.bonusPost) || 0,
+            Number(rec.sumPost) || 0,
+            Number(rec.termScore) || 0,
+            Number(rec.finalRaw) || 0,
+            Number(rec.finalDiv) || 2,
+            Number(rec.finalHelp) || 0,
+            Number(rec.finalScore) || 0,
+            Number(rec.totalScore) || 0,
+            { v: gKey, t: 's', s: 2 },
+            { v: String(rec.sgsStatus || 'ปกติ'), t: 's', s: 2 },
+            { v: String(rec.note || ''), t: 's', s: 3 }
+          ]);
+        });
+
+        const n = roomStudents.length;
+        const avg = n > 0 ? Math.round(((scoreSum / n) + Number.EPSILON) * 100) / 100 : 0;
+        const g3Plus = dist['4'] + dist['3.5'] + dist['3'];
+        const g3PlusPct = n > 0 ? Math.round(((g3Plus / n) * 100 + Number.EPSILON) * 10) / 10 : 0;
+        totalRoomRows++;
+
+        summaryRows.push([
+          subjCode,
+          { v: subjName, t: 's', s: 3 },
+          ratio,
+          room,
+          n,
+          avg,
+          dist['4'], dist['3.5'], dist['3'], dist['2.5'], dist['2'], dist['1.5'], dist['1'], dist['0'],
+          dist['ร'], dist['มส'], dist['ขส'], dist['ผ'], dist['มผ'],
+          g3Plus,
+          g3PlusPct
+        ]);
+      });
+
+      if (subjectStudentCount > 0) {
+        subjectSheets.push({
+          name: subjName ? `${subjCode} ${subjName}` : subjCode,
+          rows,
+          colWidths: gradeColWidths
+        });
+      }
+    });
+
+    if (grandTotalStudents === 0 || subjectSheets.length === 0) {
+      showToast('⚠️ ยังไม่มีข้อมูลนักเรียนและคะแนนสำหรับส่งออก');
+      return;
+    }
+
+    const grandAvg = Math.round(((grandScoreSum / grandTotalStudents) + Number.EPSILON) * 100) / 100;
+    const grandG3Plus = grandDist['4'] + grandDist['3.5'] + grandDist['3'];
+    const grandG3PlusPct = Math.round(((grandG3Plus / grandTotalStudents) * 100 + Number.EPSILON) * 10) / 10;
+
+    summaryRows.push([
+      { v: 'รวมทั้งหมด', s: 4 },
+      { v: `${subjectSheets.length} วิชา`, s: 4 },
+      { v: '-', s: 4 },
+      { v: `${totalRoomRows} ห้อง`, s: 4 },
+      { v: grandTotalStudents, t: 'n', s: 4 },
+      { v: grandAvg, t: 'n', s: 4 },
+      { v: grandDist['4'], t: 'n', s: 4 },
+      { v: grandDist['3.5'], t: 'n', s: 4 },
+      { v: grandDist['3'], t: 'n', s: 4 },
+      { v: grandDist['2.5'], t: 'n', s: 4 },
+      { v: grandDist['2'], t: 'n', s: 4 },
+      { v: grandDist['1.5'], t: 'n', s: 4 },
+      { v: grandDist['1'], t: 'n', s: 4 },
+      { v: grandDist['0'], t: 'n', s: 4 },
+      { v: grandDist['ร'], t: 'n', s: 4 },
+      { v: grandDist['มส'], t: 'n', s: 4 },
+      { v: grandDist['ขส'], t: 'n', s: 4 },
+      { v: grandDist['ผ'], t: 'n', s: 4 },
+      { v: grandDist['มผ'], t: 'n', s: 4 },
+      { v: grandG3Plus, t: 'n', s: 4 },
+      { v: grandG3PlusPct, t: 'n', s: 4 }
+    ]);
+
+    const summarySheet = {
+      name: 'สรุปภาพรวม',
+      rows: summaryRows,
+      colWidths: summaryColWidths
+    };
+
+    const blob = exporter.buildWorkbookBlob([summarySheet, ...subjectSheets]);
+    const url = URL.createObjectURL(blob);
+    const term = String((appState.settings && appState.settings.term) || '1').replace(/[^\wก-ฮ]/g, '');
+    const year = String((appState.settings && appState.settings.academicYear) || '').replace(/[^\w]/g, '');
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `หลักฐานเกรดทั้งหมด_เทอม${term}_${year}_${dateStr}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    showToast(`✅ ส่งออก Excel สำเร็จ (${subjectSheets.length} วิชา • ${totalRoomRows} ห้อง • ${grandTotalStudents} รายการ)`);
+  } catch (err) {
+    console.error('Export all grades xlsx error:', err);
+    showToast('⚠️ ส่งออก Excel ไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'));
   }
 }
 

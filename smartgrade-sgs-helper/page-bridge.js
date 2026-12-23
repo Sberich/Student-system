@@ -30,12 +30,16 @@
     const valStr = String(data.val);
     const sidStr = String(data.sid);
     const tridStr = String(data.trid);
+    const prevVal = el.value;
 
     let settled = false;
     const done = (payload) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (!payload.ok) {
+        el.value = prevVal;
+      }
       reply(reqId, payload);
     };
 

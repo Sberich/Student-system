@@ -110,6 +110,7 @@
     const subjSel = document.getElementById('ctl00_PageContent_ClassSubjectIDFilter');
     const groupSel = document.getElementById('ctl00_PageContent_ClassSectionNoFilter');
     const totalPagesEl = document.querySelector('span[id$="_TotalPages"]');
+    const currentPageEl = document.querySelector('input[id$="_CurrentPage"]');
 
     let subjectText = '';
     let subjectCode = '';
@@ -130,12 +131,14 @@
     }
 
     const totalPages = totalPagesEl ? (parseInt(totalPagesEl.textContent, 10) || 1) : 1;
+    const currentPage = currentPageEl ? (parseInt(currentPageEl.value, 10) || 1) : 1;
 
     return {
       mode: state.mode,
       subjectText,
       subjectCode,
       roomGroup,
+      currentPage,
       totalPages
     };
   }
@@ -266,6 +269,10 @@
     const statusStr = String(sgsStatus || '').trim();
     const gradeStr = String(grade !== undefined && grade !== null ? grade : '').trim();
     const specialSet = new Set(['ร', 'มส', 'ขส', 'มผ']);
+
+    if (statusStr === 'ผ' || gradeStr === 'ผ') {
+      return r.high;
+    }
 
     if (specialSet.has(statusStr) || specialSet.has(gradeStr) || gradeStr === '0') {
       return r.zeroSpecial;
@@ -611,7 +618,7 @@
 
       return `
         <label class="sg-sgs-col-item ${c.available ? '' : 'is-disabled'}">
-          <input type="checkbox" data-col-key="${c.key}" ${checked ? 'checked' : ''} ${c.available ? '' : 'disabled'} ${state.isRunning ? 'disabled' : ''}>
+          <input type="checkbox" data-col-key="${c.key}" ${checked ? 'checked' : ''} ${(!c.available || state.isRunning) ? 'disabled' : ''}>
           <span class="sg-sgs-col-label">${escapeHtml(c.label)}</span>
           ${badge}
         </label>
@@ -708,11 +715,21 @@
     const studentMap = buildStudentMap(state.payload);
     const matchedRows = rows.filter((r) => studentMap.has(r.studentId));
     const counts = { '3': 0, '2': 0, '1': 0, '0': 0, '': 0 };
+    let willFillCount = 0;
 
     const previewHtml = matchedRows.map((row) => {
       const st = studentMap.get(row.studentId);
       const lvl = mapGradeToEvalLevel(st.grade, st.sgsStatus, state.evalRules);
       counts[lvl] = (counts[lvl] || 0) + 1;
+      if (lvl !== '') {
+        const topicInputs = topics
+          .map((t) => document.getElementById(`${row.prefix}_${row.fieldPrefix}${t}`))
+          .filter((el) => el && !el.disabled);
+        const alreadyFull = state.skipFilled && topicInputs.length > 0 && topicInputs.every((el) => String(el.value || '').trim() !== '');
+        if (topicInputs.length > 0 && !alreadyFull) {
+          willFillCount++;
+        }
+      }
       const rStat = state.rowStatuses[row.studentId];
       const icon = rStat === 'ok' ? '✅' : '•';
       return `
@@ -726,7 +743,7 @@
       `;
     }).join('');
 
-    const canFill = matchedRows.length > 0 && (!mismatch.hasMismatch || state.allowMismatch);
+    const canFill = willFillCount > 0 && (!mismatch.hasMismatch || state.allowMismatch);
 
     return `
       <div class="sg-sgs-note-box">
@@ -779,7 +796,7 @@
 
       <div class="sg-sgs-actions">
         <button type="button" id="sg-sgs-fill-eval-btn" class="sg-sgs-btn sg-btn-primary" ${canFill ? '' : 'disabled'}>
-          ⚡ กรอกลงตารางทันที (${matchedRows.length} คน)
+          ⚡ กรอกลงตารางทันที (${willFillCount} คน)
         </button>
       </div>
     `;
@@ -902,11 +919,22 @@
           const text = await navigator.clipboard.readText();
           applyPastedText(text);
         } catch (e) {
-          const ta = root.querySelector('#sg-sgs-textarea');
-          if (ta) ta.focus();
           setStatus('⚠️ เบราว์เซอร์ไม่อนุญาตให้อ่านคลิปบอร์ดอัตโนมัติ กรุณากด Ctrl+V ในช่องข้อความ', 'warn');
           render();
+          const taAfter = document.getElementById('sg-sgs-textarea');
+          if (taAfter) taAfter.focus();
         }
+      });
+    }
+
+    const refreshCtxBtn = root.querySelector('#sg-sgs-refresh-ctx');
+    if (refreshCtxBtn) {
+      refreshCtxBtn.addEventListener('click', () => {
+        if (state.isRunning) return;
+        const detected = detectPageMode();
+        if (detected) state.mode = detected;
+        syncContextState(true);
+        render();
       });
     }
 
@@ -1049,7 +1077,10 @@
         <div class="sg-sgs-ctx-bar">
           <span><strong>วิชา:</strong> ${escapeHtml(ctx.subjectCode || 'ยังไม่เลือก')}</span>
           <span><strong>กลุ่ม:</strong> ${escapeHtml(ctx.roomGroup || '-')}</span>
-          <span><strong>หน้า:</strong> 1/${ctx.totalPages}</span>
+          <span style="display: inline-flex; align-items: center; gap: 4px;">
+            <strong>หน้า:</strong> ${ctx.currentPage}/${ctx.totalPages}
+            <button type="button" id="sg-sgs-refresh-ctx" class="sg-sgs-mini-btn" style="padding: 1px 5px; font-size: 10px;" title="อ่านข้อมูลหน้า SGS ใหม่" ${state.isRunning ? 'disabled' : ''}>🔄</button>
+          </span>
         </div>
 
         ${ctx.totalPages > 1 ? `<div class="sg-sgs-alert sg-alert-warn">⚠️ หน้านี้มีมากกว่า 1 หน้า (${ctx.totalPages} หน้า) แนะนำตั้งเป็น <strong>100/หน้า</strong> เพื่อจับคู่ครบทั้งห้อง</div>` : ''}
@@ -1069,12 +1100,81 @@
     bindEvents(root);
   }
 
+  let lastContextSig = '';
+  let updateObserverTimer = null;
+  let topicListenerAttached = false;
+
+  function syncContextState(forceResetCols = false) {
+    const ctx = readSgsContext();
+    const sig = `${ctx.subjectCode}|${ctx.roomGroup}|${ctx.currentPage}|${ctx.totalPages}`;
+    const changed = lastContextSig !== '' && sig !== lastContextSig;
+    lastContextSig = sig;
+    if (changed) {
+      state.rowStatuses = {};
+      state.failedJobs = [];
+      state.allowMismatch = false;
+    }
+    if ((changed || forceResetCols) && state.mode === 'MAIN') {
+      initDefaultSelectedCols();
+    }
+    return changed;
+  }
+
+  function attachPageWatchers() {
+    const rootEl = document.getElementById('sg-sgs-root');
+    const target =
+      document.getElementById('ctl00_PageContent_UpdatePanel1') ||
+      document.getElementById('aspnetForm') ||
+      document.body;
+
+    if (target && typeof MutationObserver === 'function') {
+      const observer = new MutationObserver((mutations) => {
+        if (!state.open || state.isRunning) return;
+        const onlySelf = mutations.every((m) => {
+          const r = document.getElementById('sg-sgs-root');
+          return r && (m.target === r || r.contains(m.target));
+        });
+        if (onlySelf) return;
+        clearTimeout(updateObserverTimer);
+        updateObserverTimer = setTimeout(() => {
+          if (!state.open || state.isRunning) return;
+          const detected = detectPageMode();
+          const modeChanged = detected && detected !== state.mode;
+          if (detected) state.mode = detected;
+          const ctxChanged = syncContextState(false);
+          if (modeChanged || ctxChanged) {
+            render();
+          }
+        }, 250);
+      });
+      observer.observe(target, { childList: true, subtree: true });
+    }
+
+    if (!topicListenerAttached) {
+      topicListenerAttached = true;
+      document.addEventListener('change', (ev) => {
+        if (!state.open || state.isRunning) return;
+        const el = ev.target;
+        if (!el || !el.id) return;
+        if (
+          /^ctl00_PageContent_CheckBox([1-9]|10)$/.test(el.id) ||
+          /^ctl00_PageContent_Check[1-5]$/.test(el.id)
+        ) {
+          render();
+        }
+      });
+    }
+    void rootEl;
+  }
+
   function initWidget() {
     if (!document.body) return;
     const detected = detectPageMode();
     if (detected) {
       state.mode = detected;
+      syncContextState(false);
       render();
+      attachPageWatchers();
     }
   }
 

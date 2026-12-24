@@ -7008,30 +7008,79 @@ function updateGlobalFinalDivisor(newVal) {
 }
 
 /**
+ * ค้นหาช่องกรอกคะแนนถัดไป/ก่อนหน้าในคอลัมน์เดียวกัน โดยข้ามแถวที่ถูกซ่อนจากการค้นหา
+ */
+function findNextGradebookInput(startRowIdx, colName, step) {
+  const inputs = Array.from(document.querySelectorAll(`.gb-score-input[data-col="${colName}"]`))
+    .map(el => ({ el, row: parseInt(el.getAttribute('data-row'), 10) }))
+    .filter(item => !isNaN(item.row))
+    .sort((a, b) => a.row - b.row);
+
+  if (step > 0) {
+    return inputs.find(item => {
+      if (item.row <= startRowIdx) return false;
+      const tr = item.el.closest ? item.el.closest('tr') : null;
+      return !tr || tr.style.display !== 'none';
+    }) || null;
+  }
+
+  for (let i = inputs.length - 1; i >= 0; i--) {
+    const item = inputs[i];
+    if (item.row >= startRowIdx) continue;
+    const tr = item.el.closest ? item.el.closest('tr') : null;
+    if (!tr || tr.style.display !== 'none') {
+      return item;
+    }
+  }
+  return null;
+}
+
+/**
  * แป้นพิมพ์ลัด & ระบบเด้งลงอัตโนมัติ (Auto-Advance) เหมือนเช็กส่งงาน / Excel
  * กด Enter หรือ ลูกศรลง ⬇️: บันทึกและเด้งไปคนถัดไปทันที
  * กด ลูกศรขึ้น ⬆️: ย้อนกลับไปคนก่อนหน้า
  */
 function handleGradebookKeyDown(e, currentRowIdx, colName) {
-  const isDown = e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'Tab' || e.keyCode === 13 || e.keyCode === 40 || e.keyCode === 9;
-  const isUp = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey) || e.keyCode === 38;
+  if (e.isComposing || e.keyCode === 229) return;
+
+  const isNoteCol = (colName === 'note') || Boolean(e.target && e.target.classList && e.target.classList.contains('gb-note-input'));
+  if (gbfEnabled && !isNoteCol) {
+    if (!gbfActiveInput && e.target) {
+      openGradebookFloatingKeypad(e.target, currentRowIdx, colName, e.target.getAttribute('data-sid'));
+    }
+    return;
+  }
+
+  const isShiftTab = (e.key === 'Tab' || e.keyCode === 9) && e.shiftKey;
+  const isUp = e.key === 'ArrowUp' || e.keyCode === 38 || isShiftTab;
+  const isDown = !isShiftTab && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'Tab' || e.keyCode === 13 || e.keyCode === 40 || e.keyCode === 9);
 
   if (isUp) {
     e.preventDefault();
+    e.stopPropagation();
     if (e.target) {
       e.target.dispatchEvent(new Event('change'));
     }
-    navigateToGradebookCell(currentRowIdx - 1, colName);
+    const prev = findNextGradebookInput(currentRowIdx, colName, -1);
+    if (prev) {
+      navigateToGradebookCell(prev.row, colName);
+    }
     return;
   }
 
   if (isDown) {
     e.preventDefault();
+    e.stopPropagation();
     // สั่งบันทึกค่าในช่องปัจจุบันทันที
     if (e.target) {
       e.target.dispatchEvent(new Event('change'));
     }
-    navigateToGradebookCell(currentRowIdx + 1, colName);
+    const next = findNextGradebookInput(currentRowIdx, colName, 1);
+    if (next) {
+      navigateToGradebookCell(next.row, colName);
+    } else if (e.key === 'Enter' || e.keyCode === 13) {
+      showToast('กรอกครบนักเรียนคนสุดท้ายในคอลัมน์นี้แล้ว 🎉', 'success');
+    }
   }
 }
 
@@ -7040,15 +7089,19 @@ function handleGradebookKeyDown(e, currentRowIdx, colName) {
  */
 function navigateToGradebookCell(targetRowIdx, colName) {
   const targetInput = document.querySelector(`.gb-score-input[data-row="${targetRowIdx}"][data-col="${colName}"]`);
-  if (targetInput) {
-    targetInput.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-    if (gbfEnabled) {
-      const sid = targetInput.getAttribute('data-sid');
-      openGradebookFloatingKeypad(targetInput, targetRowIdx, colName, sid);
-    } else {
-      targetInput.focus();
-      if (typeof targetInput.select === 'function') targetInput.select();
+  if (!targetInput) return;
+
+  targetInput.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  const isNoteCol = (colName === 'note') || targetInput.classList.contains('gb-note-input');
+  if (gbfEnabled && !isNoteCol) {
+    const sid = targetInput.getAttribute('data-sid');
+    openGradebookFloatingKeypad(targetInput, targetRowIdx, colName, sid);
+  } else {
+    if (gbfActiveInput && typeof closeGradebookFloatingKeypad === 'function') {
+      closeGradebookFloatingKeypad();
     }
+    targetInput.focus();
+    if (typeof targetInput.select === 'function') targetInput.select();
   }
 }
 
@@ -8138,7 +8191,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=88';
+    script.src = 'xlsx-export.js?v=89';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {
@@ -8450,6 +8503,11 @@ function openGradebookFloatingKeypad(input, rowIdx, colName, studentId) {
   if (gbfActiveInput && gbfActiveInput !== input) {
     gbfActiveInput.classList.remove('gbf-cell-active');
   }
+  if (document.activeElement && document.activeElement !== input &&
+      document.activeElement.classList && document.activeElement.classList.contains('gb-score-input') &&
+      typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
 
   gbfActiveInput = input;
   gbfRow = rowIdx;
@@ -8590,20 +8648,33 @@ function gbfSetNote(val) {
 }
 
 function gbfConfirmAndNext() {
-  if (!gbfActiveInput) return;
-  gbfActiveInput.dispatchEvent(new Event('change'));
-  const nextRow = gbfRow + 1;
-  const nextInput = document.querySelector(`.gb-score-input[data-row="${nextRow}"][data-col="${gbfCol}"]`);
-  if (nextInput) {
-    navigateToGradebookCell(nextRow, gbfCol);
+  if (!gbfActiveInput || !gbfActiveInput.isConnected) {
+    closeGradebookFloatingKeypad();
+    return;
+  }
+  if (!gbfJustFocused) {
+    gbfActiveInput.dispatchEvent(new Event('change'));
+  }
+  const next = findNextGradebookInput(gbfRow, gbfCol, 1);
+  if (next) {
+    navigateToGradebookCell(next.row, gbfCol);
   } else {
     showToast('กรอกครบนักเรียนคนสุดท้ายในคอลัมน์นี้แล้ว 🎉', 'success');
   }
 }
 
 function gbfNavigate(dir) {
-  const targetRow = gbfRow + dir;
-  navigateToGradebookCell(targetRow, gbfCol);
+  if (!gbfActiveInput || !gbfActiveInput.isConnected) {
+    closeGradebookFloatingKeypad();
+    return;
+  }
+  if (!gbfJustFocused) {
+    gbfActiveInput.dispatchEvent(new Event('change'));
+  }
+  const target = findNextGradebookInput(gbfRow, gbfCol, dir);
+  if (target) {
+    navigateToGradebookCell(target.row, gbfCol);
+  }
 }
 
 function closeGradebookFloatingKeypad() {
@@ -8611,6 +8682,9 @@ function closeGradebookFloatingKeypad() {
   if (keypad) keypad.style.display = 'none';
   if (gbfActiveInput) {
     gbfActiveInput.classList.remove('gbf-cell-active');
+    if (document.activeElement === gbfActiveInput && typeof gbfActiveInput.blur === 'function') {
+      gbfActiveInput.blur();
+    }
     gbfActiveInput = null;
   }
 }
@@ -8650,10 +8724,22 @@ document.addEventListener('click', handleGradebookCellInteraction);
 // Listener สำหรับคีย์บอร์ดจริง (เช่น Magic Keyboard, Laptop) ให้พิมพ์ตัวเลขและกด Enter ได้ลื่นไหล
 document.addEventListener('keydown', (e) => {
   if (!gbfEnabled || !gbfActiveInput || appState.currentTab !== 'gradebook') return;
+  if (!gbfActiveInput.isConnected) {
+    closeGradebookFloatingKeypad();
+    return;
+  }
+  if (document.querySelector('.modal-overlay')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
 
   if (document.activeElement && document.activeElement !== gbfActiveInput && 
-      (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') &&
+      (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT') &&
       !document.activeElement.classList.contains('gb-score-input')) {
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    closeGradebookFloatingKeypad();
+    e.preventDefault();
     return;
   }
 
@@ -8685,6 +8771,13 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
   } else if (e.key === 'Delete') {
     gbfClear();
+    e.preventDefault();
+  } else if (e.key === 'Tab') {
+    if (e.shiftKey) {
+      gbfNavigate(-1);
+    } else {
+      gbfConfirmAndNext();
+    }
     e.preventDefault();
   } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
     gbfConfirmAndNext();

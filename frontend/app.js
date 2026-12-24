@@ -6698,6 +6698,90 @@ function getGradebookRowWarning(rec, subj, room, sid, cachedRoomAssignments = nu
 }
 
 /**
+ * ตรวจสอบคะแนนดิบก่อนตัดเพดานเพื่อแสดงคำเตือนสีแดง (แบบ A + C)
+ * ไม่แก้ไขสูตรคำนวณหลักหรือค่าคะแนนที่บันทึกจริง
+ * คะแนนพิเศษ (bonusPost) นับรวมในเงื่อนไขเตือนสีแดงของหมวดหลังกลางภาคด้วย
+ */
+function getGradebookOverflowState(rec, rawOverrides = null) {
+  const safeRec = rec || {};
+  const subCfg = getSubjectConfig(safeRec.subject || appState.activeSubject);
+  const is8020 = ((subCfg.ratio || '70/30') === '80/20');
+  const maxPre = 30;
+  const maxMid = 20;
+  const maxPost = is8020 ? 30 : 20;
+  const maxFinal = is8020 ? 20 : 30;
+  const raw = rawOverrides || {};
+
+  const num = (val) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(0, n) : 0;
+  };
+  const round1 = (val) => Math.round((val + Number.EPSILON) * 10) / 10;
+
+  const attPreRaw = raw.attPre !== undefined ? num(raw.attPre) : num(safeRec.attPre);
+  const workPreRaw = raw.workPre !== undefined ? num(raw.workPre) : num(safeRec.workPre);
+  const sumPreRaw = round1(attPreRaw + workPreRaw);
+  const attPreOnlyOver = attPreRaw > 10;
+  const preOver = sumPreRaw > maxPre;
+  const preTitle = preOver
+    ? `คะแนนก่อนกลางภาค ${sumPreRaw} เกินเต็ม ${maxPre} (ระบบตัดให้เป็น ${safeRec.sumPre ?? maxPre})`
+    : '';
+  const attPreTitle = attPreOnlyOver
+    ? `คะแนนมาเรียนก่อนกลางภาค ${attPreRaw} เกินเต็ม 10 (ระบบตัดให้เป็น 10)${preOver ? ' • ' + preTitle : ''}`
+    : preTitle;
+
+  const midRawVal = raw.midRaw !== undefined ? num(raw.midRaw) : num(safeRec.midRaw);
+  const midHelpVal = raw.midHelp !== undefined ? num(raw.midHelp) : num(safeRec.midHelp);
+  const midSumRaw = round1(midRawVal + midHelpVal);
+  const midOver = midSumRaw > maxMid;
+  const midTitle = midOver
+    ? `คะแนนสอบกลางภาค ${midSumRaw} เกินเต็ม ${maxMid} (ระบบตัดให้เป็น ${safeRec.midScore ?? maxMid})`
+    : '';
+
+  const attPostRaw = raw.attPost !== undefined ? num(raw.attPost) : num(safeRec.attPost);
+  const workPostRaw = raw.workPost !== undefined ? num(raw.workPost) : num(safeRec.workPost);
+  const bonusPostRaw = safeRec.bonusPost !== undefined
+    ? num(safeRec.bonusPost)
+    : num(getStudentBonusTotal(safeRec.subject, safeRec.classroom, safeRec.studentId));
+  const sumPostRaw = round1(attPostRaw + workPostRaw + bonusPostRaw);
+  const attPostOnlyOver = attPostRaw > 10;
+  const postOver = sumPostRaw > maxPost;
+  const postTitle = postOver
+    ? `คะแนนหลังกลางภาค ${sumPostRaw}${bonusPostRaw > 0 ? ` (รวมคะแนนพิเศษ +${bonusPostRaw})` : ''} เกินเต็ม ${maxPost} (ระบบตัดให้เป็น ${safeRec.sumPost ?? maxPost})`
+    : '';
+  const attPostTitle = attPostOnlyOver
+    ? `คะแนนมาเรียนหลังกลางภาค ${attPostRaw} เกินเต็ม 10 (ระบบตัดให้เป็น 10)${postOver ? ' • ' + postTitle : ''}`
+    : postTitle;
+
+  const finalRawVal = raw.finalRaw !== undefined ? num(raw.finalRaw) : num(safeRec.finalRaw);
+  const finalHelpVal = raw.finalHelp !== undefined ? num(raw.finalHelp) : num(safeRec.finalHelp);
+  const globalDiv = subCfg.finalDivisor || 2;
+  const finalDiv = (Number(safeRec.finalDiv) > 0) ? Number(safeRec.finalDiv) : globalDiv;
+  const finalSumRaw = round1((finalRawVal / finalDiv) + finalHelpVal);
+  const finalOver = finalSumRaw > maxFinal;
+  const finalTitle = finalOver
+    ? `คะแนนสอบปลายภาค ${finalSumRaw} เกินเต็ม ${maxFinal} (ระบบตัดให้เป็น ${safeRec.finalScore ?? maxFinal})`
+    : '';
+
+  return {
+    pre: { over: preOver, raw: sumPreRaw, max: maxPre, title: preTitle },
+    mid: { over: midOver, raw: midSumRaw, max: maxMid, title: midTitle },
+    post: { over: postOver, raw: sumPostRaw, max: maxPost, title: postTitle },
+    final: { over: finalOver, raw: finalSumRaw, max: maxFinal, title: finalTitle },
+    inputs: {
+      attPre: { over: attPreOnlyOver || preOver, title: attPreTitle },
+      workPre: { over: preOver, title: preTitle },
+      midRaw: { over: midOver, title: midTitle },
+      midHelp: { over: midOver, title: midTitle },
+      attPost: { over: attPostOnlyOver || postOver, title: attPostTitle },
+      workPost: { over: postOver, title: postTitle },
+      finalRaw: { over: finalOver, title: finalTitle },
+      finalHelp: { over: finalOver, title: finalTitle }
+    }
+  };
+}
+
+/**
  * คำนวณคะแนนตามสัดส่วน (70/30 หรือ 80/20) และสูตรข้อเขียน + คะแนนช่วย
  * - กลางภาค: ตัดตัวหารออก ครูหารมาแล้ว บวกคะแนนช่วยทันที
  * - สถานะ SGS: ให้ความสำคัญกับ rec.sgsStatus ที่ระบุชัดก่อน และรองรับข้อมูลหมายเหตุแบบเดิมโดยไม่จับคำปฏิเสธ (เช่น ไม่ติด มส / ไม่ติด ร)
@@ -7200,6 +7284,38 @@ function updateGradebookRowDOM(sid, rec) {
     warnEl.setAttribute('title', warn.title);
     warnEl.setAttribute('aria-label', warn.title);
   }
+
+  // อัปเดตสถานะเตือนสีแดง (แบบ A + C) โดยอ่านค่าดิบจากช่อง input ปัจจุบันในแถว
+  const scoreCols = ['attPre', 'workPre', 'midRaw', 'midHelp', 'attPost', 'workPost', 'finalRaw', 'finalHelp'];
+  const rawOverrides = {};
+  const colInputs = {};
+  scoreCols.forEach(col => {
+    const inp = row.querySelector(`.gb-score-input[data-col="${col}"]`);
+    if (inp) {
+      colInputs[col] = inp;
+      rawOverrides[col] = inp.value;
+    }
+  });
+  const ov = getGradebookOverflowState(rec, rawOverrides);
+
+  const toggleOverflowEl = (el, className, isOver, title) => {
+    if (!el) return;
+    el.classList.toggle(className, Boolean(isOver));
+    if (isOver && title) {
+      el.setAttribute('title', title);
+    } else {
+      el.removeAttribute('title');
+    }
+  };
+
+  toggleOverflowEl(sumPreEl, 'gb-sum-overflow', ov.pre.over, ov.pre.title);
+  toggleOverflowEl(midScoreEl, 'gb-sum-overflow', ov.mid.over, ov.mid.title);
+  toggleOverflowEl(sumPostEl, 'gb-sum-overflow', ov.post.over, ov.post.title);
+  toggleOverflowEl(finalScoreEl, 'gb-sum-overflow', ov.final.over, ov.final.title);
+  scoreCols.forEach(col => {
+    const info = ov.inputs[col];
+    toggleOverflowEl(colInputs[col], 'gb-input-overflow', info.over, info.title);
+  });
 }
 
 function getGradeBadgeClass(grade) {
@@ -7485,6 +7601,11 @@ function renderGradebook(container) {
     tableRowsHtml = students.map((s, idx) => {
       const rec = getOrCreateGradeRecord(s);
       const warn = getGradebookRowWarning(rec, appState.activeSubject, appState.activeClassroom, String(s.studentId), roomAssignments);
+      const ov = getGradebookOverflowState(rec);
+      const inpOvAttr = (col) => ov.inputs[col].over ? `title="${esc(ov.inputs[col].title)}"` : '';
+      const inpOvCls = (col) => ov.inputs[col].over ? ' gb-input-overflow' : '';
+      const sumOvAttr = (sec) => ov[sec].over ? `title="${esc(ov[sec].title)}"` : '';
+      const sumOvCls = (sec) => ov[sec].over ? ' gb-sum-overflow' : '';
       const sidJs = escJsStr(s.studentId);
       const gbSearchHaystack = `${s.no || idx + 1} ${s.studentId} ${s.fullName}`.toLowerCase();
       const gbQuery = (appState.gradebookSearchQuery || '').trim().toLowerCase();
@@ -7503,9 +7624,9 @@ function renderGradebook(container) {
 
           <!-- ก่อนกลางภาค -->
           <td>
-            <input type="number" step="0.5" min="0" max="10" class="gb-score-input" 
+            <input type="number" step="0.5" min="0" max="10" class="gb-score-input${inpOvCls('attPre')}" 
               data-row="${idx}" data-col="attPre" data-sid="${esc(s.studentId)}"
-              tabindex="${1000 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1000 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('attPre')}
               value="${rec.attPre}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'attPre')"
@@ -7513,22 +7634,22 @@ function renderGradebook(container) {
               >
           </td>
           <td>
-            <input type="number" step="0.5" min="0" max="30" class="gb-score-input" 
+            <input type="number" step="0.5" min="0" max="30" class="gb-score-input${inpOvCls('workPre')}" 
               data-row="${idx}" data-col="workPre" data-sid="${esc(s.studentId)}"
-              tabindex="${1100 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1100 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('workPre')}
               value="${rec.workPre}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'workPre')"
               onchange="updateGradebookCell('${sidJs}', 'workPre', this.value)" 
               >
           </td>
-          <td class="td-calc gb-sum-pre">${rec.sumPre}</td>
+          <td class="td-calc gb-sum-pre${sumOvCls('pre')}" ${sumOvAttr('pre')}>${rec.sumPre}</td>
 
           <!-- กลางภาค (ตัดตัวหารออกแล้ว: ข้อเขียนหารมาแล้ว + คะแนนช่วย) -->
           <td>
-            <input type="number" step="0.5" min="0" max="20" class="gb-score-input" 
+            <input type="number" step="0.5" min="0" max="20" class="gb-score-input${inpOvCls('midRaw')}" 
               data-row="${idx}" data-col="midRaw" data-sid="${esc(s.studentId)}"
-              tabindex="${1200 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1200 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('midRaw')}
               value="${rec.midRaw}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'midRaw')"
@@ -7536,22 +7657,22 @@ function renderGradebook(container) {
               >
           </td>
           <td>
-            <input type="number" step="0.5" min="0" max="30" class="gb-score-input mini" 
+            <input type="number" step="0.5" min="0" max="30" class="gb-score-input mini${inpOvCls('midHelp')}" 
               data-row="${idx}" data-col="midHelp" data-sid="${esc(s.studentId)}"
-              tabindex="${1300 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1300 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('midHelp')}
               value="${rec.midHelp || 0}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'midHelp')"
               onchange="updateGradebookCell('${sidJs}', 'midHelp', this.value)" 
               >
           </td>
-          <td class="td-calc gb-mid-score" style="color: #92400E; font-weight: 700;">${rec.midScore}</td>
+          <td class="td-calc gb-mid-score${sumOvCls('mid')}" ${sumOvAttr('mid')} style="color: #92400E; font-weight: 700;">${rec.midScore}</td>
 
           <!-- หลังกลางภาค -->
           <td>
-            <input type="number" step="0.5" min="0" max="10" class="gb-score-input" 
+            <input type="number" step="0.5" min="0" max="10" class="gb-score-input${inpOvCls('attPost')}" 
               data-row="${idx}" data-col="attPost" data-sid="${esc(s.studentId)}"
-              tabindex="${1400 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1400 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('attPost')}
               value="${rec.attPost}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'attPost')"
@@ -7559,25 +7680,25 @@ function renderGradebook(container) {
               >
           </td>
           <td>
-            <input type="number" step="0.5" min="0" max="30" class="gb-score-input" 
+            <input type="number" step="0.5" min="0" max="30" class="gb-score-input${inpOvCls('workPost')}" 
               data-row="${idx}" data-col="workPost" data-sid="${esc(s.studentId)}"
-              tabindex="${1500 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1500 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('workPost')}
               value="${rec.workPost}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'workPost')"
               onchange="updateGradebookCell('${sidJs}', 'workPost', this.value)" 
               >
           </td>
-          <td class="td-calc gb-sum-post">${rec.sumPost}${(Number(rec.bonusPost) || 0) > 0 ? `<span class="gb-bonus-badge" title="รวมคะแนนพิเศษ +${rec.bonusPost}">⭐+${rec.bonusPost}</span>` : ''}</td>
+          <td class="td-calc gb-sum-post${sumOvCls('post')}" ${sumOvAttr('post')}>${rec.sumPost}${(Number(rec.bonusPost) || 0) > 0 ? `<span class="gb-bonus-badge" title="รวมคะแนนพิเศษ +${rec.bonusPost}">⭐+${rec.bonusPost}</span>` : ''}</td>
 
           <!-- รวมระหว่างภาค -->
           <td class="td-term-total gb-term-score">${rec.termScore}</td>
 
           <!-- ปลายภาค (ตัดช่องตัวหารออก โดยใช้ตัวหารจากหัวข้อตาราง) -->
           <td>
-            <input type="number" step="0.5" min="0" max="60" class="gb-score-input" 
+            <input type="number" step="0.5" min="0" max="60" class="gb-score-input${inpOvCls('finalRaw')}" 
               data-row="${idx}" data-col="finalRaw" data-sid="${esc(s.studentId)}"
-              tabindex="${1600 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1600 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('finalRaw')}
               value="${rec.finalRaw}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'finalRaw')"
@@ -7585,16 +7706,16 @@ function renderGradebook(container) {
               >
           </td>
           <td>
-            <input type="number" step="0.5" min="0" max="30" class="gb-score-input mini" 
+            <input type="number" step="0.5" min="0" max="30" class="gb-score-input mini${inpOvCls('finalHelp')}" 
               data-row="${idx}" data-col="finalHelp" data-sid="${esc(s.studentId)}"
-              tabindex="${1700 + idx}" ${inputAttr} enterkeyhint="next"
+              tabindex="${1700 + idx}" ${inputAttr} enterkeyhint="next" ${inpOvAttr('finalHelp')}
               value="${rec.finalHelp || 0}" 
               onfocus="this.select()"
               onkeydown="handleGradebookKeyDown(event, ${idx}, 'finalHelp')"
               onchange="updateGradebookCell('${sidJs}', 'finalHelp', this.value)" 
               >
           </td>
-          <td class="td-calc gb-final-score" style="color: #6B21A8; font-weight: 700;">${rec.finalScore}</td>
+          <td class="td-calc gb-final-score${sumOvCls('final')}" ${sumOvAttr('final')} style="color: #6B21A8; font-weight: 700;">${rec.finalScore}</td>
 
           <!-- รวม 100 คะแนน -->
           <td class="td-grand-total gb-total-score">${rec.totalScore}</td>
@@ -8191,7 +8312,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=89';
+    script.src = 'xlsx-export.js?v=90';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {

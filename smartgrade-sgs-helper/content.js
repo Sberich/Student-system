@@ -628,6 +628,19 @@
     const { jobs, skippedOverMax } = buildMainJobs();
     const selectedColsList = columns.filter((c) => state.selectedCols.has(c.key) && c.available);
     const canStart = !state.isRunning && matchedRows.length > 0 && selectedColsList.length > 0 && jobs.length > 0 && (!mismatch.hasMismatch || state.allowMismatch);
+    const startBlockReasons = [];
+    if (!state.isRunning && !canStart) {
+      if (mismatch.hasMismatch && !state.allowMismatch) {
+        startBlockReasons.push('กรุณาติ๊กยืนยัน "อนุญาตวางแม้รหัสวิชา/ห้องไม่ตรงกัน" ด้านบน');
+      }
+      if (matchedRows.length === 0) {
+        startBlockReasons.push('จับคู่รหัสนักเรียนไม่ได้เลย (ตรวจเลขประจำตัวหรือห้องเรียนในหน้า SGS)');
+      } else if (selectedColsList.length === 0) {
+        startBlockReasons.push('ยังไม่ได้ติ๊กเลือกคอลัมน์คะแนนที่เปิดรอบอยู่');
+      } else if (jobs.length === 0) {
+        startBlockReasons.push('ไม่มีช่องที่ต้องกรอก (อาจมีคะแนนอยู่แล้ว หรือคะแนนเกินค่าเต็มของ SGS)');
+      }
+    }
 
     const previewHtml = matchedRows.map((row) => {
       const st = studentMap.get(row.studentId);
@@ -697,6 +710,12 @@
         </div>
       ` : ''}
 
+      ${!state.isRunning && startBlockReasons.length > 0 ? `
+        <div class="sg-sgs-alert sg-alert-warn" style="margin-top: 6px;">
+          ⚠️ ยังเริ่มกรอกไม่ได้: ${startBlockReasons.map((r) => escapeHtml(r)).join(' • ')}
+        </div>
+      ` : ''}
+
       <div class="sg-sgs-actions">
         ${state.isRunning
           ? `<button type="button" id="sg-sgs-stop-btn" class="sg-sgs-btn sg-btn-danger">⏹ หยุดทันที</button>`
@@ -744,6 +763,17 @@
     }).join('');
 
     const canFill = willFillCount > 0 && (!mismatch.hasMismatch || state.allowMismatch);
+    const evalBlockReasons = [];
+    if (!canFill) {
+      if (mismatch.hasMismatch && !state.allowMismatch) {
+        evalBlockReasons.push('กรุณาติ๊กยืนยัน "อนุญาตวางแม้รหัสวิชา/ห้องไม่ตรงกัน" ด้านบน');
+      }
+      if (matchedRows.length === 0) {
+        evalBlockReasons.push('จับคู่รหัสนักเรียนไม่ได้เลย (ตรวจเลขประจำตัวหรือห้องเรียนในหน้า SGS)');
+      } else if (willFillCount === 0) {
+        evalBlockReasons.push('ไม่มีรายชื่อที่ต้องกรอก (อาจกรอกไว้แล้ว หรือตั้งเกณฑ์เป็นเว้นว่าง)');
+      }
+    }
 
     return `
       <div class="sg-sgs-note-box">
@@ -793,6 +823,12 @@
           <tbody>${previewHtml || '<tr><td colspan="5" class="sg-td-empty">ไม่พบข้อมูลที่จับคู่ได้</td></tr>'}</tbody>
         </table>
       </div>
+
+      ${evalBlockReasons.length > 0 ? `
+        <div class="sg-sgs-alert sg-alert-warn" style="margin-top: 6px;">
+          ⚠️ ยังกรอกไม่ได้: ${evalBlockReasons.map((r) => escapeHtml(r)).join(' • ')}
+        </div>
+      ` : ''}
 
       <div class="sg-sgs-actions">
         <button type="button" id="sg-sgs-fill-eval-btn" class="sg-sgs-btn sg-btn-primary" ${canFill ? '' : 'disabled'}>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Smart Grade → SGS Helper",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "ผู้ช่วยนำเข้าคะแนนและผลประเมินจาก Smart Grade ลงระบบ SGS สพฐ. (ทำงานในเครื่อง 100% ไม่ขอรหัสผ่าน)",
   "icons": {
     "128": "icon-192.png"

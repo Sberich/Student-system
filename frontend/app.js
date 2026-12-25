@@ -8148,7 +8148,7 @@ function buildSgsTransferPayload(options = {}) {
     schoolName: String((appState.settings && appState.settings.schoolName) || ''),
     academicYear: String((appState.settings && appState.settings.academicYear) || ''),
     term: String((appState.settings && appState.settings.term) || ''),
-    subjectCode: String((subj && subj.code) || appState.activeSubject || '').trim(),
+    subjectCode: String(options.subjectCodeOverride || (subj && subj.code) || appState.activeSubject || '').trim(),
     subjectName: String((subj && subj.name) || '').trim(),
     classroom: room,
     roomGroup: extractRoomGroupNumber(room),
@@ -8226,10 +8226,22 @@ function openSgsTransferModal() {
           คัดลอก 1 ครั้ง ใช้ได้กับ SGS ทั้ง 3 หน้า: <strong>บันทึกผลการเรียน</strong>, <strong>คุณลักษณะอันพึงประสงค์</strong>, และ <strong>อ่าน คิดวิเคราะห์ เขียน</strong> (ไม่กระทบสูตรคะแนนเดิม)
         </div>
 
-        <label class="sgs-transfer-option">
-          <input type="checkbox" id="sgs-round-int-chk" ${roundToInt ? 'checked' : ''} onchange="toggleSgsRoundMode(this.checked)">
-          <span>ปัดคะแนนเป็นจำนวนเต็มก่อนส่ง (แนะนำสำหรับ SGS)</span>
-        </label>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.85rem;">
+          <label class="sgs-transfer-option" style="margin: 0;">
+            <input type="checkbox" id="sgs-round-int-chk" ${roundToInt ? 'checked' : ''} onchange="toggleSgsRoundMode(this.checked)">
+            <span>ปัดคะแนนเป็นจำนวนเต็มก่อนส่ง (แนะนำสำหรับ SGS)</span>
+          </label>
+          <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-secondary);">
+            <span>รหัสวิชาที่ใช้ใน SGS:</span>
+            <input type="text" id="sgs-subject-code-override" class="form-input" value="${esc(subj.code || appState.activeSubject || '')}"
+              placeholder="เช่น ส22162"
+              title="แก้เฉพาะตอนคัดลอกส่ง SGS ไม่กระทบข้อมูลในระบบหรือ Google Sheets"
+              style="width: 112px; padding: 0.25rem 0.45rem; font-size: 0.82rem; font-weight: 600;">
+          </label>
+        </div>
+        <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: -0.25rem;">
+          * หากตั้งรหัสวิชาผิด สามารถแก้ช่อง "รหัสวิชาที่ใช้ใน SGS" ได้เลย (แก้เฉพาะตอนส่งออก ไม่กระทบข้อมูลในชีท)
+        </div>
 
         <div class="sgs-preview-table-wrap">
           <table class="sgs-preview-table">
@@ -8265,9 +8277,14 @@ function openSgsTransferModal() {
 }
 
 function copySgsTransferPayload() {
-  const payload = buildSgsTransferPayload({ roundScores: window._sgSgsRoundToInt !== false });
+  const overrideEl = document.getElementById('sgs-subject-code-override');
+  const subjectCodeOverride = overrideEl ? String(overrideEl.value || '').trim() : '';
+  const payload = buildSgsTransferPayload({
+    roundScores: window._sgSgsRoundToInt !== false,
+    subjectCodeOverride
+  });
   const jsonStr = JSON.stringify(payload);
-  const doneMsg = `✅ คัดลอกชุดข้อมูลส่ง SGS (${payload.students.length} คน) แล้ว — เปิดหน้า SGS แล้วกดวางในตัวช่วยได้เลย`;
+  const doneMsg = `✅ คัดลอกชุดข้อมูลส่ง SGS (${payload.subjectCode} • ${payload.students.length} คน) แล้ว — เปิดหน้า SGS แล้วกดวางในตัวช่วยได้เลย`;
 
   const fallbackCopy = () => {
     try {
@@ -8312,7 +8329,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=90';
+    script.src = 'xlsx-export.js?v=91';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {

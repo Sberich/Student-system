@@ -1863,11 +1863,7 @@ function renderOverview(container) {
           </div>
 
           <h3 style="font-size: 0.82rem; font-weight: 600; margin-bottom: 0.4rem; color: var(--text-secondary);">เมนูดำเนินการด่วน</h3>
-          <div class="quick-action-compact-grid" style="grid-template-columns: 1fr 1fr;">
-            <button class="action-compact-btn" onclick="switchTab('report')">
-              <span class="tile-icon-sm">📄</span>
-              <span>พิมพ์รายงาน A4</span>
-            </button>
+          <div class="quick-action-compact-grid" style="grid-template-columns: 1fr;">
             <button class="action-compact-btn" onclick="switchTab('students')">
               <span class="tile-icon-sm">👥</span>
               <span>ดูรายชื่อ (${totalStudents} คน)</span>
@@ -2088,6 +2084,9 @@ function renderGrading(container) {
       </div>
 
       <div class="assign-bar-row-2">
+        <button class="btn btn-secondary btn-sm btn-open-report" onclick="switchTab('report')" data-tooltip="ไปหน้ารายงานเพื่อพิมพ์ A4">
+          📄 รายงาน A4
+        </button>
         <div class="mode-toggle-group">
           <button class="mode-btn ${appState.gradingMode === 'rapid' ? 'active' : ''}" onclick="setGradingMode('rapid')" data-tooltip="แตะ = ส่งด่วนได้เต็ม">
             ⚡ ตรวจด่วน
@@ -3093,7 +3092,7 @@ function renderReport(container) {
           </div>
         </div>
 
-        <!-- เมนู Export & Print: แถวเดียว 4 ปุ่มบน Laptop / iPad / Tablet และ 2 แถวบนมือถือ -->
+        <!-- เมนู Export & Print: แถวเดียวยืดหยุ่นบน Desktop และ 2 คอลัมน์บนมือถือ -->
         <div class="report-actions-bar">
           ${hasAnyBonus ? `
             <button class="btn btn-secondary report-btn" onclick="toggleBonusInReport()" data-tooltip="แสดง/ซ่อนคอลัมน์คะแนนพิเศษ">
@@ -8476,7 +8475,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=92';
+    script.src = 'xlsx-export.js?v=93';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {

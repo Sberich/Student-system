@@ -1515,27 +1515,48 @@ body {
   gap: 0.15rem;
 }
 
-/* 4 Action Buttons Bar: Single row on Laptop / iPad / Tablet (>= 768px), 2x2 grid on mobile (< 768px) */
+/* Report Action Buttons Bar: Single clean row on Desktop/Tablet (>= 768px), 2-col grid on mobile (< 768px) */
+.report-header-info {
+  margin-bottom: 0.55rem;
+}
+
 .report-actions-bar {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.5rem;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   width: 100%;
+  margin-top: 0.35rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.report-actions-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .report-actions-bar .report-btn {
   justify-content: center;
-  font-size: 0.83rem;
-  padding: 0.55rem 0.5rem;
+  font-size: 0.82rem;
+  padding: 0.48rem 0.78rem;
   white-space: nowrap;
-  width: 100%;
+  width: auto;
+  flex: 0 1 auto;
   box-sizing: border-box;
 }
 
 @media (max-width: 767px) {
   .report-actions-bar {
+    display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 0.45rem;
+    overflow-x: visible;
+  }
+
+  .report-actions-bar .report-btn {
+    width: 100%;
+    padding: 0.5rem 0.45rem;
   }
 }
 

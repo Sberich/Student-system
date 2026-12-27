@@ -9323,5 +9323,123 @@ textarea {
   }
 }
 
+/* ==========================================================================
+   v94 — Clean Overview Layout & Larger 6-Column Room Donut Gallery
+   ========================================================================== */
+.overview-single-col {
+  width: 100%;
+}
+
+.overview-context-banner {
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.overview-context-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-main);
+}
+
+.overview-context-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.overview-donut-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.7rem;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.overview-donut-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.overview-donut-badge {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  padding: 0.18rem 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-light);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-stat-assign {
+  margin-top: 0.1rem;
+}
+
+.mini-stat-assign .mini-stat-text {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1100px) {
+  .all-rooms-donut-gallery {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 0.7rem !important;
+  }
+
+  .mini-donut-card {
+    padding: 0.7rem 0.62rem !important;
+    border-radius: 12px;
+  }
+
+  .mini-donut-header {
+    font-size: 0.8rem;
+    margin-bottom: 0.48rem;
+  }
+
+  .mini-donut-chart {
+    width: 68px !important;
+    height: 68px !important;
+  }
+
+  .mini-donut-stats {
+    font-size: 0.74rem;
+    gap: 0.16rem;
+  }
+
+  .mini-stat-assign .mini-stat-text {
+    font-size: 0.7rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1099px) {
+  .all-rooms-donut-gallery {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 0.6rem !important;
+  }
+
+  .mini-donut-chart {
+    width: 58px !important;
+    height: 58px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .all-rooms-donut-gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.4rem !important;
+  }
+}
+
 
 

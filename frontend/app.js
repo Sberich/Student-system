@@ -1830,58 +1830,21 @@ function renderOverview(container) {
       ${classPillsHtml}
     </div>
 
-    <div class="overview-grid">
-      <div>
-        <div class="card" style="margin-bottom: 1.25rem;">
-          <div class="card-header" style="margin-bottom: 0.85rem;">
-            <div>
-              <h2 class="card-title">${esc(subjectObj.code)} ${esc(subjectObj.name)} • ห้อง ${esc(appState.activeClassroom)}</h2>
-              <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 2px;">
-                ภาคเรียนที่ ${esc(appState.settings.term)} ปีการศึกษา ${esc(appState.settings.academicYear)} | ${esc(appState.settings.schoolName)}
-              </p>
-            </div>
-          </div>
-
-          <!-- สรุปสถิติ 4 ช่องแนวนอนแถวเดียว (Single-Row Strip มินิมอล) -->
-          <div class="stats-strip-single-row">
-            <div class="stat-pill-item">
-              <span class="stat-pill-label">👥 นักเรียน</span>
-              <span class="stat-pill-val">${totalStudents} <small>คน</small></span>
-            </div>
-            <div class="stat-pill-item" onclick="switchTab('assignments')" style="cursor: pointer;">
-              <span class="stat-pill-label">📚 ชิ้นงาน</span>
-              <span class="stat-pill-val">${totalAssignments} <small>ชิ้น</small></span>
-            </div>
-            <div class="stat-pill-item stat-pill-success">
-              <span class="stat-pill-label">✓ ส่งแล้ว</span>
-              <span class="stat-pill-val">${totalSubmitted}</span>
-            </div>
-            <div class="stat-pill-item stat-pill-warning">
-              <span class="stat-pill-label">⏳ ค้างส่ง</span>
-              <span class="stat-pill-val">${totalPending}</span>
-            </div>
-          </div>
-
-          <h3 style="font-size: 0.82rem; font-weight: 600; margin-bottom: 0.4rem; color: var(--text-secondary);">เมนูดำเนินการด่วน</h3>
-          <div class="quick-action-compact-grid" style="grid-template-columns: 1fr;">
-            <button class="action-compact-btn" onclick="switchTab('students')">
-              <span class="tile-icon-sm">👥</span>
-              <span>ดูรายชื่อ (${totalStudents} คน)</span>
-            </button>
-          </div>
+    <div class="overview-single-col">
+      <div class="card donut-container">
+        <div class="overview-context-banner">
+          <h2 class="overview-context-title">${esc(subjectObj.code)} ${esc(subjectObj.name)} • ${esc(appState.activeClassroom)}</h2>
+          <p class="overview-context-sub">ภาคเรียนที่ ${esc(appState.settings.term)}/${esc(appState.settings.academicYear)} | ${esc(appState.settings.schoolName)}</p>
         </div>
-      </div>
 
-      <div>
-        <div class="card donut-container">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.4rem;">
-            <h3 style="font-size: 0.95rem; font-weight: 700; margin: 0; color: var(--text-main); display: flex; align-items: center; gap: 0.35rem;">
-              <span>📊 สัดส่วนส่งงานทุกวิชาและทุกห้องเรียน</span>
-            </h3>
-            <span style="font-size: 0.76rem; color: var(--text-secondary); background: var(--bg-subtle); padding: 0.2rem 0.55rem; border-radius: var(--radius-pill); border: 1px solid var(--border-light); font-weight: 600;">
-              ${allSubjects.length} วิชา • ${totalTaughtRoomsCount} ห้อง
-            </span>
-          </div>
+        <div class="overview-donut-head">
+          <h3 class="overview-donut-title">
+            <span>📊 สัดส่วนส่งงานทุกวิชาและทุกห้องเรียน</span>
+          </h3>
+          <span class="overview-donut-badge">
+            ${allSubjects.length} วิชา • ${totalTaughtRoomsCount} ห้อง
+          </span>
+        </div>
 
           <!-- สรุปตัวเลขภาพรวมทุกวิชา -->
           <div class="all-rooms-summary-bar">
@@ -1947,6 +1910,9 @@ function renderOverview(container) {
                             <span class="mini-stat-dot" style="background: #EF4444;"></span>
                             <span class="mini-stat-text">ค้าง ${r.pending}</span>
                           </div>
+                          <div class="mini-stat-item mini-stat-assign">
+                            <span class="mini-stat-text">${r.assignmentsCount} งาน</span>
+                          </div>
                         </div>
                       </div>
                       ${r.isCurrent ? `
@@ -1970,7 +1936,6 @@ function renderOverview(container) {
             </a>
           </div>
         </div>
-      </div>
     </div>
 
     ${riskCardHtml}
@@ -8475,7 +8440,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=93';
+    script.src = 'xlsx-export.js?v=94';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {

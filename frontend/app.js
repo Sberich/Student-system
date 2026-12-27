@@ -236,11 +236,11 @@ const APP_THEMES = [
   },
   {
     id: 'matcha',
-    icon: '🍓',
+    icon: '🍵',
     shortName: 'มัทฉะเบอร์รี',
-    label: '🍓 ธีมมัทฉะเบอร์รี (Matcha Berry)',
-    swatches: ['#4B8746', '#C6EBC5', '#FEFDED', '#FA7070'],
-    logo: { start: '#FA7070', end: '#6EA368', dot: '#FEFDED' }
+    label: '🍵 ธีมมัทฉะเบอร์รี (Matcha Berry)',
+    swatches: ['#4A6B41', '#EAF1E4', '#F7F8F3', '#C44569'],
+    logo: { start: '#4A6B41', end: '#2D4527', dot: '#C44569' }
   },
   {
     id: 'dark',
@@ -257,7 +257,7 @@ function getThemeMeta(themeId) {
 }
 
 function initTheme() {
-  const savedTheme = localStorage.getItem('smartgrade_theme') || 'blue';
+  const savedTheme = localStorage.getItem('smartgrade_theme') || 'matcha';
   setAppTheme(savedTheme, false);
 }
 
@@ -268,7 +268,15 @@ function setAppTheme(themeName, showToastMsg = true) {
 
   const toggleBtn = document.getElementById('theme-toggle-btn');
   if (toggleBtn) {
-    toggleBtn.textContent = themeMeta.icon || '🎨';
+    const label = `เปลี่ยนธีมสี (กำลังใช้: ${themeMeta.shortName})`;
+    toggleBtn.setAttribute('title', label);
+    toggleBtn.setAttribute('aria-label', label);
+  }
+
+  const lightMeta = document.querySelector('meta[name="theme-color"][media*="light"]');
+  if (lightMeta) {
+    const isDarkTheme = (themeMeta.id === 'dark' || themeMeta.id === 'emerald' || themeMeta.id === 'autumn');
+    lightMeta.setAttribute('content', isDarkTheme ? '#0F172A' : (themeMeta.id === 'matcha' ? '#F7F8F3' : '#FFFFFF'));
   }
 
   updateLogoGradient(themeMeta.id);
@@ -283,7 +291,7 @@ function setAppTheme(themeName, showToastMsg = true) {
 }
 
 function cycleTheme() {
-  const current = localStorage.getItem('smartgrade_theme') || 'blue';
+  const current = localStorage.getItem('smartgrade_theme') || 'matcha';
   const curIdx = APP_THEMES.findIndex(t => t.id === current);
   const nextIdx = ((curIdx >= 0 ? curIdx : 0) + 1) % APP_THEMES.length;
   setAppTheme(APP_THEMES[nextIdx].id, true);
@@ -830,6 +838,30 @@ function renderHeaderControls() {
       </div>
     </div>
   `;
+  const sidebarSubjectsEl = document.getElementById('sidebar-subjects-container');
+  if (sidebarSubjectsEl) {
+    const subs = (appState.settings && Array.isArray(appState.settings.subjects)) ? appState.settings.subjects : [];
+    sidebarSubjectsEl.innerHTML = subs.map(s => {
+      const isActive = s.code === appState.activeSubject;
+      const sRooms = getClassroomsForSubject(s.code);
+      return `
+        <button type="button" class="sidebar-subject-btn ${isActive ? 'is-active' : ''}" onclick="selectSubjectFromSidebar('${escJsStr(s.code)}')" title="${esc(s.code)} ${esc(s.name)}">
+          <span class="sidebar-subject-main">
+            <svg class="sidebar-subject-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>
+            </svg>
+            <span class="sidebar-subject-code">${esc(s.code)}</span>
+          </span>
+          <span class="sidebar-subject-count">${sRooms.length}</span>
+        </button>
+      `;
+    }).join('');
+  }
+}
+
+function selectSubjectFromSidebar(subCode) {
+  closeMobileSidebar();
+  changeActiveSubject(subCode);
 }
 
 function selectSubjectFromPopover(subCode) {
@@ -965,6 +997,46 @@ function setupEventListeners() {
   if (syncBtn) {
     syncBtn.addEventListener('click', triggerManualSync);
   }
+  const mobileSyncBtn = document.getElementById('mobile-sync-btn');
+  if (mobileSyncBtn) {
+    mobileSyncBtn.addEventListener('click', triggerManualSync);
+  }
+
+  // Sidebar controls (Desktop collapse + Mobile drawer)
+  const collapseBtn = document.getElementById('sidebar-collapse-btn');
+  if (collapseBtn) {
+    collapseBtn.addEventListener('click', toggleSidebarCollapse);
+  }
+  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+  if (mobileMenuBtn) {
+    mobileMenuBtn.addEventListener('click', openMobileSidebar);
+  }
+  const sidebarCloseBtn = document.getElementById('sidebar-close-btn');
+  if (sidebarCloseBtn) {
+    sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
+  }
+  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  if (sidebarBackdrop) {
+    sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+  }
+  initSidebarState();
+
+  // Escape & browser Back button close drawer/popovers cleanly
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const sidebar = document.getElementById('app-sidebar');
+      if (sidebar && sidebar.classList.contains('is-open')) {
+        closeMobileSidebar();
+      }
+      closeAllCustomDropdowns();
+    }
+  });
+  window.addEventListener('popstate', () => {
+    const sidebar = document.getElementById('app-sidebar');
+    if (sidebar && sidebar.classList.contains('is-open')) {
+      closeMobileSidebar(true);
+    }
+  });
 
   // แป้นพิมพ์ลัดสำหรับคอมพิวเตอร์และ iPad ที่ต่อคีย์บอร์ด
   window.addEventListener('keydown', handleGlobalKeydown);
@@ -1037,14 +1109,82 @@ function handleGlobalKeydown(e) {
   }
 }
 
+const PAGE_TAB_TITLES = {
+  overview: 'ภาพรวม',
+  grading: 'เช็กส่งงาน',
+  gradebook: 'ทะเบียนคะแนน / ตัดเกรด',
+  report: 'รายงาน / พิมพ์',
+  students: 'รายชื่อนักเรียน',
+  assignments: 'ภาระงาน',
+  settings: 'ตั้งค่าระบบ'
+};
+
+function initSidebarState() {
+  const shell = document.getElementById('app-shell');
+  if (!shell) return;
+  const saved = localStorage.getItem('sg_sidebar_collapsed');
+  if (saved === '1') {
+    shell.classList.add('is-collapsed');
+  } else if (saved === '0') {
+    shell.classList.remove('is-collapsed');
+  } else if (window.innerWidth >= 1024 && window.innerWidth < 1360) {
+    shell.classList.add('is-collapsed');
+  }
+}
+
+function toggleSidebarCollapse() {
+  const shell = document.getElementById('app-shell');
+  if (!shell) return;
+  const collapsed = shell.classList.toggle('is-collapsed');
+  localStorage.setItem('sg_sidebar_collapsed', collapsed ? '1' : '0');
+}
+
+function openMobileSidebar() {
+  const sidebar = document.getElementById('app-sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (!sidebar || !backdrop) return;
+  sidebar.classList.add('is-open');
+  backdrop.classList.add('is-open');
+  document.body.classList.add('sidebar-drawer-open');
+  try {
+    if (!window.history.state || !window.history.state.sgDrawer) {
+      window.history.pushState({ sgDrawer: true }, '');
+    }
+  } catch (e) {}
+}
+
+function closeMobileSidebar(fromPopState = false) {
+  const sidebar = document.getElementById('app-sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  const wasOpen = Boolean(sidebar && sidebar.classList.contains('is-open'));
+  if (sidebar) sidebar.classList.remove('is-open');
+  if (backdrop) backdrop.classList.remove('is-open');
+  document.body.classList.remove('sidebar-drawer-open');
+  if (wasOpen && !fromPopState) {
+    try {
+      if (window.history.state && window.history.state.sgDrawer) {
+        window.history.back();
+      }
+    } catch (e) {}
+  }
+}
+
 function switchTab(tabName) {
   appState.currentTab = tabName;
   if (tabName !== 'gradebook' && typeof closeGradebookFloatingKeypad === 'function') {
     closeGradebookFloatingKeypad();
   }
+  closeMobileSidebar();
   document.querySelectorAll('.nav-tab-btn, .bottom-nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
+    const isActive = btn.getAttribute('data-tab') === tabName;
+    btn.classList.toggle('active', isActive);
+    if (isActive) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
+  const titleEl = document.getElementById('topbar-page-title');
+  if (titleEl && PAGE_TAB_TITLES[tabName]) {
+    titleEl.textContent = PAGE_TAB_TITLES[tabName];
+  }
   renderApp();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -4730,7 +4870,7 @@ window.handleSaveEditAssignment = handleSaveEditAssignment;
 
 // ----------------- View: Settings -----------------
 function renderSettings(container) {
-  const currentTheme = localStorage.getItem('smartgrade_theme') || 'blue';
+  const currentTheme = localStorage.getItem('smartgrade_theme') || 'matcha';
 
   container.innerHTML = `
     <div class="card settings-card-container" style="max-width: 720px; margin: 0 auto;">
@@ -6575,24 +6715,31 @@ async function triggerManualSync() {
 function updateSyncIndicator(status) {
   const dot = document.getElementById('sync-indicator-dot');
   const label = document.getElementById('sync-indicator-label');
-  if (!dot || !label) return;
+  const mDot = document.getElementById('mobile-sync-dot');
+  const mLabel = document.getElementById('mobile-sync-label');
+
+  let dotClass = 'status-dot';
+  let text = 'บันทึกล่าสุดแล้ว';
+  let shortText = 'พร้อม';
 
   if (status === 'syncing') {
-    dot.className = 'status-dot syncing';
-    label.innerText = 'กำลังซิงค์...';
+    dotClass = 'status-dot syncing';
+    text = 'กำลังซิงค์...';
+    shortText = 'ซิงค์...';
   } else if (status === 'dirty') {
-    dot.className = 'status-dot syncing';
-    label.innerText = 'รอซิงค์...';
+    dotClass = 'status-dot syncing';
+    text = 'รอซิงค์...';
+    shortText = 'รอซิงค์';
   } else if (status === 'offline') {
-    dot.className = 'status-dot offline';
-    label.innerText = 'ออฟไลน์ (บันทึกในเครื่อง)';
-  } else if (status === 'saved') {
-    dot.className = 'status-dot';
-    label.innerText = 'บันทึกล่าสุดแล้ว';
-  } else {
-    dot.className = 'status-dot';
-    label.innerText = 'บันทึกล่าสุดแล้ว';
+    dotClass = 'status-dot offline';
+    text = 'ออฟไลน์ (บันทึกในเครื่อง)';
+    shortText = 'ออฟไลน์';
   }
+
+  if (dot) dot.className = dotClass;
+  if (label) label.innerText = text;
+  if (mDot) mDot.className = dotClass;
+  if (mLabel) mLabel.innerText = shortText;
 }
 
 function showToast(message) {
@@ -8329,7 +8476,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=91';
+    script.src = 'xlsx-export.js?v=92';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {

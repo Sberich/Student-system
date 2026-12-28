@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=96">
+  <link rel="stylesheet" href="style.css?v=97">
 </head>
 <body>
 
@@ -121,6 +121,12 @@
 
       <!-- Bottom Sync Status Card -->
       <div class="sidebar-footer">
+        <button type="button" class="sidebar-install-btn" id="pwa-install-btn" style="display: none;" onclick="triggerPwaInstall()" title="ติดตั้งแอปเต็มจอ">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>
+          </svg>
+          <span class="nav-label">ติดตั้งแอปเต็มจอ</span>
+        </button>
         <button type="button" class="sidebar-sync-card" id="manual-sync-btn" title="คลิกเพื่อส่งข้อมูลขึ้น Google Sheets">
           <div class="sidebar-sync-top">
             <span class="sidebar-sync-title">Google Sheets</span>
@@ -148,6 +154,14 @@
           </div>
 
           <div class="topbar-right">
+            <button type="button" class="topbar-search-btn" id="cmd-palette-trigger" onclick="openCommandPalette()" aria-label="ค้นหาด่วน (Ctrl+K)" title="ค้นหาด่วน (Ctrl+K)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+              <span class="topbar-search-label">ค้นหาด่วน</span>
+              <kbd class="topbar-search-kbd">Ctrl K</kbd>
+            </button>
+
             <!-- Context Selector (วิชา & ห้องเรียน อยู่แถวเดียวกัน) -->
             <div id="context-selector-container" class="context-selector-container"></div>
 
@@ -257,11 +271,11 @@
   <div id="toast-container"></div>
 
   <!-- Scripts -->
-  <script src="app.js?v=96"></script>
+  <script src="app.js?v=97"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=96').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=97').then((reg) => {
           console.log('[PWA] Service Worker registered with scope:', reg.scope);
         }).catch((err) => {
           console.warn('[PWA] Service Worker registration failed:', err);

@@ -172,7 +172,8 @@ let appState = {
   gradebook: {}, // key: `${subject}_${classroom}_${studentId}`
   orphanGradebookRecords: {},
   gradingSearchQuery: '',
-  gradebookSearchQuery: ''
+  gradebookSearchQuery: '',
+  gradebookQuickFilter: 'all'
 };
 
 // Undo stack สำหรับการตรวจงานล่าสุด
@@ -1021,22 +1022,60 @@ function setupEventListeners() {
   }
   initSidebarState();
 
-  // Escape & browser Back button close drawer/popovers cleanly
+  // Escape & browser Back button close drawer/popovers/command palette cleanly
   window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+      e.preventDefault();
+      if (document.getElementById('cmd-palette-modal')) closeCommandPalette();
+      else openCommandPalette();
+      return;
+    }
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+      const t = e.target;
+      const inField = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      const modalOpen = Boolean(document.querySelector('.modal-overlay'));
+      const gbfOpen = Boolean(typeof gbfActiveInput !== 'undefined' && gbfActiveInput);
+      if (!inField && !modalOpen && !gbfOpen) {
+        e.preventDefault();
+        openCommandPalette();
+        return;
+      }
+    }
     if (e.key === 'Escape') {
+      if (document.getElementById('cmd-palette-modal')) {
+        closeCommandPalette();
+        return;
+      }
       const sidebar = document.getElementById('app-sidebar');
       if (sidebar && sidebar.classList.contains('is-open')) {
-        closeMobileSidebar();
+        closeMobileSidebar(false);
       }
       closeAllCustomDropdowns();
     }
   });
   window.addEventListener('popstate', () => {
+    if (document.getElementById('cmd-palette-modal')) {
+      closeCommandPalette(true);
+      return;
+    }
     const sidebar = document.getElementById('app-sidebar');
     if (sidebar && sidebar.classList.contains('is-open')) {
       closeMobileSidebar(true);
     }
   });
+
+  // PWA Install Prompt listener
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    _deferredPwaPrompt = e;
+    updatePwaInstallButtonVisibility();
+  });
+  window.addEventListener('appinstalled', () => {
+    _deferredPwaPrompt = null;
+    updatePwaInstallButtonVisibility();
+    showToast('✅ ติดตั้งแอป Smart Grade เรียบร้อยแล้ว');
+  });
+  updatePwaInstallButtonVisibility();
 
   // แป้นพิมพ์ลัดสำหรับคอมพิวเตอร์และ iPad ที่ต่อคีย์บอร์ด
   window.addEventListener('keydown', handleGlobalKeydown);
@@ -5091,6 +5130,28 @@ function renderSettings(container) {
         </div>
       </div>
 
+      <!-- ส่วนที่ 4: สำรอง / กู้คืนไฟล์ JSON ในเครื่อง (ออฟไลน์ 1 คลิก) -->
+      <div class="cfg-action-card cfg-action-card-backup">
+        <div class="cfg-action-header">
+          <h4 class="cfg-action-title cfg-backup-title">
+            <span>💾</span> สำรอง / กู้คืนข้อมูลในเครื่อง (JSON)
+          </h4>
+          <p class="cfg-action-desc">
+            ดาวน์โหลดข้อมูลทั้งหมดเก็บเป็นไฟล์สำรองในเครื่อง (ไม่รวม Security PIN เพื่อความปลอดภัย) และกู้คืนกลับได้ทุกเมื่อ รองรับทั้งไฟล์ที่ส่งออกจากปุ่มนี้และไฟล์ backup_latest.json
+          </p>
+        </div>
+
+        <div class="cfg-action-grid" style="margin-top: 0.65rem;">
+          <button type="button" class="btn btn-secondary cfg-action-btn" onclick="exportLocalJsonBackup()">
+            💾 สำรองไฟล์ JSON
+          </button>
+          <button type="button" class="btn btn-secondary cfg-action-btn" onclick="document.getElementById('json-restore-file-input').click()">
+            📂 กู้คืนจากไฟล์ JSON
+          </button>
+          <input type="file" id="json-restore-file-input" accept=".json,application/json" style="display: none;" onchange="handleJsonBackupFileSelect(this)">
+        </div>
+      </div>
+
       <div style="margin-top: 1.25rem; border-top: 1px solid var(--border-light); padding-top: 0.85rem; display: flex; justify-content: space-between; align-items: center;">
         <a href="javascript:void(0)" onclick="openSpreadsheetInGoogleDrive()" style="color: var(--primary); text-decoration: none; font-size: 0.85rem; font-weight: 500; cursor: pointer;">
           📊 เปิดดูชีทจริงใน Google Drive ↗
@@ -7445,6 +7506,19 @@ function updateGradebookRowDOM(sid, rec) {
     const info = ov.inputs[col];
     toggleOverflowEl(colInputs[col], 'gb-input-overflow', info.over, info.title);
   });
+
+  // อัปเดต attributes สำหรับตัวกรองจุดต้องตรวจในหน้าตัดเกรด
+  const rowHasOverflow = Boolean(ov.pre.over || ov.mid.over || ov.post.over || ov.final.over || ov.inputs.attPre.over || ov.inputs.attPost.over);
+  const rowIsFinalZero = (Number(rec.finalRaw) || 0) === 0;
+  const rowIsSpecial = Boolean(rec.sgsStatus && rec.sgsStatus !== 'ปกติ');
+  const rowWarnVisible = Boolean(warnEl && warnEl.style.display !== 'none');
+  const rowHasIssue = Boolean(rowHasOverflow || rowWarnVisible || rowIsSpecial);
+  row.setAttribute('data-overflow', rowHasOverflow ? '1' : '0');
+  row.setAttribute('data-final0', rowIsFinalZero ? '1' : '0');
+  row.setAttribute('data-special', rowIsSpecial ? '1' : '0');
+  row.setAttribute('data-issue', rowHasIssue ? '1' : '0');
+  if (typeof updateGradebookQuickFilterBar === 'function') updateGradebookQuickFilterBar();
+  if (typeof applyGradebookRowFilters === 'function') applyGradebookRowFilters();
 }
 
 function getGradeBadgeClass(grade) {
@@ -7737,10 +7811,17 @@ function renderGradebook(container) {
       const sumOvCls = (sec) => ov[sec].over ? ' gb-sum-overflow' : '';
       const sidJs = escJsStr(s.studentId);
       const gbSearchHaystack = `${s.no || idx + 1} ${s.studentId} ${s.fullName}`.toLowerCase();
-      const gbQuery = (appState.gradebookSearchQuery || '').trim().toLowerCase();
-      const isHiddenBySearch = gbQuery && !gbSearchHaystack.includes(gbQuery);
+      const hasOverflow = Boolean(ov.pre.over || ov.mid.over || ov.post.over || ov.final.over || ov.inputs.attPre.over || ov.inputs.attPost.over);
+      const isFinalZero = (Number(rec.finalRaw) || 0) === 0;
+      const isSpecial = Boolean(rec.sgsStatus && rec.sgsStatus !== 'ปกติ');
+      const hasIssue = Boolean(hasOverflow || warn.hasWarning || isSpecial);
       return `
-        <tr id="gb-row-${esc(s.studentId)}" data-search="${esc(gbSearchHaystack)}" style="${isHiddenBySearch ? 'display: none;' : ''}">
+        <tr id="gb-row-${esc(s.studentId)}"
+            data-search="${esc(gbSearchHaystack)}"
+            data-issue="${hasIssue ? '1' : '0'}"
+            data-overflow="${hasOverflow ? '1' : '0'}"
+            data-final0="${isFinalZero ? '1' : '0'}"
+            data-special="${isSpecial ? '1' : '0'}">
           <!-- ข้อมูลนักเรียน (Sticky) -->
           <td class="gb-sticky-no">${esc(s.no || idx + 1)}</td>
           <td class="gb-sticky-id">${esc(s.studentId)}</td>
@@ -7931,6 +8012,9 @@ function renderGradebook(container) {
       </div>
 
       <!-- Live Grade Stats Bar -->
+      <!-- Quick Issue Filters -->
+      <div class="gb-quick-filter-bar" id="gb-quick-filter-bar" role="group" aria-label="ตัวกรองด่วนหน้าตัดเกรด"></div>
+
       <div class="gradebook-stats-bar" id="gradebook-stats-bar">
         <!-- Rendered by updateGradebookStatsBarDOM() -->
       </div>
@@ -8018,6 +8102,8 @@ function renderGradebook(container) {
   `;
 
   updateGradebookStatsBarDOM();
+  updateGradebookQuickFilterBar();
+  applyGradebookRowFilters();
 }
 
 function autoDismissNavHint() {
@@ -8458,7 +8544,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=96';
+    script.src = 'xlsx-export.js?v=97';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {
@@ -9095,19 +9181,7 @@ function jumpToFirstGradingMatch() {
 
 function handleGradebookSearch(query) {
   appState.gradebookSearchQuery = query || '';
-  const q = appState.gradebookSearchQuery.trim().toLowerCase();
-  const rows = document.querySelectorAll('.gb-table tbody tr[data-search]');
-  let visibleCount = 0;
-  rows.forEach(row => {
-    const hay = row.getAttribute('data-search') || '';
-    const match = !q || hay.includes(q);
-    row.style.display = match ? '' : 'none';
-    if (match) visibleCount++;
-  });
-  const countEl = document.getElementById('gradebook-search-count');
-  if (countEl) {
-    countEl.textContent = q ? `${visibleCount}/${rows.length}` : '';
-  }
+  applyGradebookRowFilters();
 }
 
 function jumpToFirstGradebookMatch() {
@@ -9374,3 +9448,532 @@ window.executeCopyAssignmentToRooms = executeCopyAssignmentToRooms;
 window.openBulkFillAttendanceModal = openBulkFillAttendanceModal;
 window.setBulkAttPreset = setBulkAttPreset;
 window.executeBulkFillAttendance = executeBulkFillAttendance;
+
+// ==========================================================================
+// v97 Enhancements:
+//   1) Gradebook Quick Issue Filters
+//   2) PWA Full-Screen Install Prompt
+//   3) 1-Click Local JSON Backup & Restore (PIN-free export)
+//   4) Ctrl+K Quick Command Palette (multi-token Thai/EN search)
+// ==========================================================================
+
+// ---------- 1) Gradebook Quick Issue Filters ----------
+function setGradebookQuickFilter(filter) {
+  const allowed = ['all', 'issues', 'overflow', 'final0', 'special'];
+  appState.gradebookQuickFilter = allowed.includes(filter) ? filter : 'all';
+  updateGradebookQuickFilterBar();
+  applyGradebookRowFilters();
+}
+
+function updateGradebookQuickFilterBar() {
+  const bar = document.getElementById('gb-quick-filter-bar');
+  if (!bar) return;
+  const rows = Array.from(document.querySelectorAll('.gb-table tbody tr[data-search]'));
+  const total = rows.length;
+  let issues = 0, overflow = 0, final0 = 0, special = 0;
+  rows.forEach(r => {
+    if (r.getAttribute('data-issue') === '1') issues++;
+    if (r.getAttribute('data-overflow') === '1') overflow++;
+    if (r.getAttribute('data-final0') === '1') final0++;
+    if (r.getAttribute('data-special') === '1') special++;
+  });
+  const active = appState.gradebookQuickFilter || 'all';
+  const defs = [
+    { key: 'all', label: 'ทั้งหมด', count: total, danger: false },
+    { key: 'issues', label: '⚠️ ต้องตรวจ', count: issues, danger: issues > 0 },
+    { key: 'overflow', label: '🔴 คะแนนเกิน', count: overflow, danger: overflow > 0 },
+    { key: 'final0', label: '📝 ปลายภาค 0', count: final0, danger: false },
+    { key: 'special', label: '🚩 ร/มส/ขส', count: special, danger: special > 0 }
+  ];
+  bar.innerHTML = defs.map(d => `
+    <button type="button"
+      class="gb-qf-btn ${active === d.key ? 'is-active' : ''} ${d.danger ? 'is-danger' : ''}"
+      onclick="setGradebookQuickFilter('${d.key}')"
+      aria-pressed="${active === d.key ? 'true' : 'false'}">
+      <span>${d.label}</span>
+      <span class="gb-qf-count">${d.count}</span>
+    </button>
+  `).join('');
+}
+
+function applyGradebookRowFilters() {
+  const q = String(appState.gradebookSearchQuery || '').normalize('NFC').trim().toLowerCase();
+  const qf = appState.gradebookQuickFilter || 'all';
+  const rows = document.querySelectorAll('.gb-table tbody tr[data-search]');
+  let visibleCount = 0;
+  rows.forEach(row => {
+    const hay = String(row.getAttribute('data-search') || '').normalize('NFC').toLowerCase();
+    const matchText = !q || hay.includes(q);
+    let matchQuick = true;
+    if (qf === 'issues') matchQuick = row.getAttribute('data-issue') === '1';
+    else if (qf === 'overflow') matchQuick = row.getAttribute('data-overflow') === '1';
+    else if (qf === 'final0') matchQuick = row.getAttribute('data-final0') === '1';
+    else if (qf === 'special') matchQuick = row.getAttribute('data-special') === '1';
+    const show = matchText && matchQuick;
+    row.style.display = show ? '' : 'none';
+    if (show) visibleCount++;
+  });
+  const countEl = document.getElementById('gradebook-search-count');
+  if (countEl) {
+    countEl.textContent = (q || qf !== 'all') ? `${visibleCount}/${rows.length}` : '';
+  }
+}
+
+// ---------- 2) PWA Full-Screen Install Prompt ----------
+let _deferredPwaPrompt = null;
+
+function isRunningStandalonePwa() {
+  try {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || Boolean(window.navigator.standalone);
+  } catch (e) {
+    return false;
+  }
+}
+
+function updatePwaInstallButtonVisibility() {
+  const btn = document.getElementById('pwa-install-btn');
+  if (!btn) return;
+  const shouldShow = Boolean(_deferredPwaPrompt) && !isRunningStandalonePwa();
+  btn.style.display = shouldShow ? 'inline-flex' : 'none';
+}
+
+async function triggerPwaInstall() {
+  if (!_deferredPwaPrompt) {
+    showToast('💡 บน iPad/iPhone กดปุ่มแชร์ใน Safari แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"');
+    return;
+  }
+  const promptEvt = _deferredPwaPrompt;
+  _deferredPwaPrompt = null;
+  updatePwaInstallButtonVisibility();
+  try {
+    promptEvt.prompt();
+    const choice = await promptEvt.userChoice;
+    if (choice && choice.outcome === 'accepted') {
+      showToast('✅ กำลังติดตั้งแอป Smart Grade...');
+    }
+  } catch (e) {}
+}
+
+// ---------- 3) 1-Click Local JSON Backup & Restore ----------
+function buildLocalJsonBackupPayload(state = appState) {
+  const rawSettings = (state && state.settings && typeof state.settings === 'object') ? state.settings : {};
+  const safeSettings = JSON.parse(JSON.stringify(rawSettings));
+  // Never export Security PIN into downloaded backup files
+  delete safeSettings.apiToken;
+  return {
+    format: 'SMARTGRADE_BACKUP_V1',
+    appVersion: 'v97',
+    exportedAt: new Date().toISOString(),
+    settings: safeSettings,
+    students: JSON.parse(JSON.stringify(Array.isArray(state && state.students) ? state.students : [])),
+    assignments: JSON.parse(JSON.stringify(Array.isArray(state && state.assignments) ? state.assignments : [])),
+    submissions: JSON.parse(JSON.stringify((state && state.submissions && typeof state.submissions === 'object' && !Array.isArray(state.submissions)) ? state.submissions : {})),
+    gradebook: JSON.parse(JSON.stringify((state && state.gradebook && typeof state.gradebook === 'object' && !Array.isArray(state.gradebook)) ? state.gradebook : {}))
+  };
+}
+
+function exportLocalJsonBackup() {
+  try {
+    const payload = buildLocalJsonBackupPayload(appState);
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `SmartGrade_Backup_${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`💾 สำรองไฟล์ JSON เรียบร้อยแล้ว (นักเรียน ${payload.students.length} คน • ไม่รวม PIN)`);
+  } catch (err) {
+    showToast('⚠️ สำรองไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : 'ไม่ทราบสาเหตุ'));
+  }
+}
+
+function parseAndValidateJsonBackup(rawText) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(rawText || ''));
+  } catch (e) {
+    return { ok: false, error: 'ไฟล์ไม่ใช่ JSON ที่ถูกต้อง' };
+  }
+  const src = (parsed && parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data))
+    ? parsed.data
+    : parsed;
+  if (!src || typeof src !== 'object' || Array.isArray(src)) {
+    return { ok: false, error: 'โครงสร้างไฟล์สำรองไม่ถูกต้อง' };
+  }
+  if (!src.settings || typeof src.settings !== 'object' || Array.isArray(src.settings)) {
+    return { ok: false, error: 'ไม่พบข้อมูล settings ในไฟล์สำรอง' };
+  }
+  if (!Array.isArray(src.students)) {
+    return { ok: false, error: 'ไม่พบรายชื่อนักเรียน (students) ในไฟล์สำรอง' };
+  }
+  if (!Array.isArray(src.assignments)) {
+    return { ok: false, error: 'ไม่พบรายการภาระงาน (assignments) ในไฟล์สำรอง' };
+  }
+  const isPlainObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+  const submissions = isPlainObj(src.submissions) ? src.submissions : {};
+  const gradebook = isPlainObj(src.gradebook) ? src.gradebook : {};
+  const normalizedBonus = typeof src.settings.bonusPoints === 'string'
+    ? (() => { try { const o = JSON.parse(src.settings.bonusPoints); return isPlainObj(o) ? o : {}; } catch (e) { return {}; } })()
+    : (isPlainObj(src.settings.bonusPoints) ? src.settings.bonusPoints : {});
+  const payload = {
+    settings: { ...src.settings, bonusPoints: normalizedBonus },
+    students: src.students,
+    assignments: src.assignments,
+    submissions,
+    gradebook
+  };
+  return {
+    ok: true,
+    payload,
+    counts: {
+      students: payload.students.length,
+      assignments: payload.assignments.length,
+      gradebook: Object.keys(payload.gradebook).length,
+      submissions: Object.keys(payload.submissions).length
+    }
+  };
+}
+
+function handleJsonBackupFileSelect(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (inputEl) inputEl.value = '';
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const res = parseAndValidateJsonBackup(reader.result);
+    if (!res.ok) {
+      showModernAlert({
+        title: 'ไม่สามารถกู้คืนไฟล์นี้ได้',
+        message: res.error,
+        icon: '⚠️',
+        buttonClass: 'btn-danger'
+      });
+      return;
+    }
+    const c = res.counts;
+    showModernConfirm({
+      title: 'ยืนยันการกู้คืนข้อมูลจากไฟล์ JSON',
+      subtitle: `พบข้อมูลในไฟล์ "${file.name}":\n• นักเรียน: ${c.students} คน\n• ภาระงาน: ${c.assignments} ชิ้น\n• ตัดเกรด: ${c.gradebook} รายการ\n• สถานะส่งงาน: ${c.submissions} รายการ\n\nระบบจะสำรองข้อมูลเดิมในเครื่องเก็บไว้ก่อน (Snapshot) และคง URL/PIN ปัจจุบันไว้หากไฟล์สำรองไม่ได้ระบุ`,
+      icon: '📂',
+      iconBg: 'rgba(74, 107, 65, 0.14)',
+      iconBorder: 'rgba(74, 107, 65, 0.35)',
+      confirmText: 'ยืนยันกู้คืนข้อมูล',
+      confirmClass: 'btn-primary',
+      onConfirm: () => {
+        createStateSnapshot('before-json-restore');
+        const prevGasUrl = appState.settings && appState.settings.gasUrl;
+        const prevSheetUrl = appState.settings && appState.settings.spreadsheetUrl;
+        const prevToken = appState.settings && appState.settings.apiToken;
+        appState.settings = {
+          ...res.payload.settings,
+          gasUrl: res.payload.settings.gasUrl || prevGasUrl || DEFAULT_GAS_URL,
+          spreadsheetUrl: res.payload.settings.spreadsheetUrl || prevSheetUrl || '',
+          apiToken: res.payload.settings.apiToken || prevToken || ''
+        };
+        appState.students = res.payload.students;
+        appState.assignments = res.payload.assignments;
+        appState.submissions = res.payload.submissions;
+        appState.gradebook = res.payload.gradebook;
+
+        const firstSub = (appState.settings.subjects && appState.settings.subjects[0] && appState.settings.subjects[0].code) || '';
+        if (!appState.settings.subjects || !appState.settings.subjects.some(s => s.code === appState.activeSubject)) {
+          appState.activeSubject = firstSub;
+        }
+        const validRooms = getClassroomsForSubject(appState.activeSubject);
+        if (!validRooms.includes(appState.activeClassroom)) {
+          appState.activeClassroom = validRooms[0] || (appState.settings.classrooms && appState.settings.classrooms[0]) || '';
+        }
+
+        appState.isDirty = true;
+        saveLocalState();
+        updateSyncIndicator('dirty');
+        renderHeaderControls();
+        renderApp();
+        showToast(`✅ กู้คืนข้อมูลสำเร็จ (นักเรียน ${c.students} คน) — กดซิงค์เพื่อบันทึกลง Google Sheets`);
+      }
+    });
+  };
+  reader.onerror = () => {
+    showToast('⚠️ อ่านไฟล์สำรองไม่สำเร็จ');
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+// ---------- 4) Ctrl+K Quick Command Palette ----------
+let _cmdPaletteActiveIdx = 0;
+let _cmdPaletteCurrentItems = [];
+
+function buildCommandPaletteItems(query, state = appState) {
+  const norm = (s) => String(s || '').normalize('NFC').toLowerCase();
+  const tokens = norm(query).trim().split(/\s+/).filter(Boolean);
+  const matchesAll = (hay) => {
+    if (tokens.length === 0) return true;
+    const h = norm(hay);
+    return tokens.every(t => h.includes(t));
+  };
+
+  const items = [];
+
+  // 1) Students across all classrooms
+  const students = Array.isArray(state && state.students) ? state.students : [];
+  const matchedStudents = [];
+  for (let i = 0; i < students.length; i++) {
+    const st = students[i];
+    if (!st) continue;
+    const hay = `${st.no || ''} ${st.studentId || ''} ${st.fullName || ''} ${st.classroom || ''}`;
+    if (tokens.length === 0) {
+      if (st.classroom === state.activeClassroom && matchedStudents.length < 5) {
+        matchedStudents.push(st);
+      }
+    } else if (matchesAll(hay)) {
+      matchedStudents.push(st);
+      if (matchedStudents.length >= 20) break;
+    }
+  }
+  matchedStudents.forEach(st => {
+    items.push({
+      group: 'นักเรียน',
+      icon: '👤',
+      title: `${st.fullName || ''}`,
+      sub: `เลขที่ ${st.no || '-'} • รหัส ${st.studentId || '-'} • ห้อง ${st.classroom || '-'}`,
+      tag: 'เช็กส่งงาน',
+      actionType: 'student',
+      studentId: String(st.studentId || ''),
+      classroom: String(st.classroom || '')
+    });
+  });
+
+  // 2) Subjects & Classrooms
+  const subjects = (state && state.settings && Array.isArray(state.settings.subjects)) ? state.settings.subjects : [];
+  subjects.forEach(sub => {
+    if (!sub || !sub.code) return;
+    if (matchesAll(`${sub.code} ${sub.name || ''} วิชา subject`)) {
+      items.push({
+        group: 'รายวิชา & ห้องเรียน',
+        icon: '📚',
+        title: `${sub.code} ${sub.name || ''}`,
+        sub: `สลับรายวิชา (${Array.isArray(sub.classrooms) ? sub.classrooms.length : 0} ห้อง)`,
+        tag: 'วิชา',
+        actionType: 'subject',
+        subjectCode: String(sub.code)
+      });
+    }
+  });
+  const rooms = (state && state.settings && Array.isArray(state.settings.classrooms)) ? state.settings.classrooms : [];
+  rooms.forEach(room => {
+    if (tokens.length === 0) return;
+    if (matchesAll(`${room} ห้อง room`)) {
+      items.push({
+        group: 'รายวิชา & ห้องเรียน',
+        icon: '🏫',
+        title: `ห้อง ${room}`,
+        sub: 'สลับไปห้องเรียนนี้',
+        tag: 'ห้อง',
+        actionType: 'classroom',
+        classroom: String(room)
+      });
+    }
+  });
+
+  // 3) Quick Commands & Navigation
+  const commands = [
+    { key: 'tab-overview', icon: '📊', title: 'ไปหน้า ภาพรวม', sub: 'ดูสรุปทุกวิชาและโดนัทส่งงาน', tag: 'หน้า', kw: 'ภาพรวม overview dashboard หน้าแรก' },
+    { key: 'tab-grading', icon: '✏️', title: 'ไปหน้า เช็กส่งงาน', sub: 'ตรวจงานและให้คะแนนพิเศษ', tag: 'หน้า', kw: 'เช็กส่งงาน ตรวจงาน grading' },
+    { key: 'tab-gradebook', icon: '🎓', title: 'ไปหน้า ทะเบียนคะแนน / ตัดเกรด', sub: 'ตาราง 18 คอลัมน์และเตือนคะแนนเกิน', tag: 'หน้า', kw: 'ตัดเกรด ทะเบียนคะแนน gradebook' },
+    { key: 'tab-report', icon: '📄', title: 'ไปหน้า รายงาน / พิมพ์', sub: 'พิมพ์รายงานส่งงาน A4', tag: 'หน้า', kw: 'รายงาน พิมพ์ report print a4' },
+    { key: 'tab-students', icon: '👥', title: 'ไปหน้า รายชื่อนักเรียน', sub: 'จัดการและนำเข้ารายชื่อ', tag: 'หน้า', kw: 'รายชื่อ students' },
+    { key: 'tab-assignments', icon: '📚', title: 'ไปหน้า ภาระงาน', sub: 'เพิ่ม/แก้ไขชิ้นงาน', tag: 'หน้า', kw: 'ภาระงาน ชิ้นงาน assignments' },
+    { key: 'tab-settings', icon: '⚙️', title: 'ไปหน้า ตั้งค่าระบบ', sub: 'โรงเรียน รายวิชา ธีม และส่งออกข้อมูล', tag: 'หน้า', kw: 'ตั้งค่า settings' },
+    { key: 'export-xlsx', icon: '📊', title: 'ส่งออก Excel หลักฐานเกรดทั้งหมด (.xlsx)', sub: 'รวมทุกวิชา ทุกห้อง ในไฟล์เดียว', tag: 'คำสั่ง', kw: 'excel xlsx export ส่งออก สำรอง' },
+    { key: 'open-sgs', icon: '🚀', title: 'ส่งคะแนนไปเว็บ SGS', sub: 'คัดลอกชุดข้อมูล SMARTGRADE_SGS_V1', tag: 'คำสั่ง', kw: 'sgs ส่งคะแนน transfer' },
+    { key: 'export-json', icon: '💾', title: 'สำรองไฟล์ JSON ในเครื่อง', sub: 'ดาวน์โหลดข้อมูลทั้งหมด (ไม่รวม PIN)', tag: 'คำสั่ง', kw: 'json backup สำรอง' },
+    { key: 'sync-now', icon: '☁️', title: 'ซิงค์ขึ้น Google Sheets ทันที', sub: 'ส่งข้อมูลล่าสุดขึ้นชีท', tag: 'คำสั่ง', kw: 'sync ซิงค์ บันทึก sheets' },
+    { key: 'cycle-theme', icon: '🎨', title: 'สลับธีมสี', sub: 'เปลี่ยนธีม Matcha Berry / Dark / อื่นๆ', tag: 'คำสั่ง', kw: 'theme ธีม สี dark matcha' }
+  ];
+  commands.forEach(cmd => {
+    if (matchesAll(`${cmd.title} ${cmd.sub} ${cmd.kw}`)) {
+      items.push({
+        group: 'คำสั่งด่วน',
+        icon: cmd.icon,
+        title: cmd.title,
+        sub: cmd.sub,
+        tag: cmd.tag,
+        actionType: 'command',
+        commandKey: cmd.key
+      });
+    }
+  });
+
+  return items;
+}
+
+function openCommandPalette() {
+  closeCommandPalette(true);
+  closeAllCustomDropdowns();
+  _cmdPaletteActiveIdx = 0;
+
+  const modal = document.createElement('div');
+  modal.id = 'cmd-palette-modal';
+  modal.className = 'modal-overlay cmd-palette-overlay';
+  modal.onclick = (e) => { if (e.target === modal) closeCommandPalette(false); };
+  modal.innerHTML = `
+    <div class="cmd-palette-dialog" role="dialog" aria-modal="true" aria-label="ค้นหาด่วนและคำสั่ง">
+      <div class="cmd-palette-input-row">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input type="text" id="cmd-palette-input" class="cmd-palette-input"
+          placeholder="ค้นหานักเรียน (ข้ามทุกห้อง), รหัสวิชา, หรือคำสั่ง..."
+          oninput="renderCommandPaletteResults(this.value)"
+          onkeydown="handleCommandPaletteKeyDown(event)"
+          autocomplete="off" spellcheck="false">
+        <button type="button" class="cmd-palette-esc" onclick="closeCommandPalette(false)">Esc</button>
+      </div>
+      <div id="cmd-palette-results" class="cmd-palette-results"></div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  try {
+    if (!window.history.state || !window.history.state.sgCmd) {
+      window.history.pushState({ sgCmd: true }, '');
+    }
+  } catch (e) {}
+  renderCommandPaletteResults('');
+  const inp = document.getElementById('cmd-palette-input');
+  if (inp) inp.focus();
+}
+
+function closeCommandPalette(fromPopState = false) {
+  const isPopState = (fromPopState === true);
+  const el = document.getElementById('cmd-palette-modal');
+  if (!el) return;
+  el.remove();
+  if (!isPopState) {
+    try {
+      if (window.history.state && window.history.state.sgCmd) {
+        window.history.back();
+      }
+    } catch (e) {}
+  }
+}
+
+function renderCommandPaletteResults(query) {
+  const listEl = document.getElementById('cmd-palette-results');
+  if (!listEl) return;
+  _cmdPaletteCurrentItems = buildCommandPaletteItems(query, appState);
+  if (_cmdPaletteCurrentItems.length === 0) {
+    _cmdPaletteActiveIdx = 0;
+    listEl.innerHTML = '<div class="cmd-palette-empty">ไม่พบนักเรียน รายวิชา หรือคำสั่งที่ตรงกับคำค้นหา</div>';
+    return;
+  }
+  if (_cmdPaletteActiveIdx >= _cmdPaletteCurrentItems.length) {
+    _cmdPaletteActiveIdx = _cmdPaletteCurrentItems.length - 1;
+  }
+  if (_cmdPaletteActiveIdx < 0) _cmdPaletteActiveIdx = 0;
+
+  let lastGroup = '';
+  const html = _cmdPaletteCurrentItems.map((item, idx) => {
+    const groupHtml = item.group !== lastGroup
+      ? `<div class="cmd-palette-group-label">${esc(item.group)}</div>`
+      : '';
+    lastGroup = item.group;
+    return `
+      ${groupHtml}
+      <button type="button" class="cmd-palette-item ${idx === _cmdPaletteActiveIdx ? 'is-active' : ''}"
+        data-cmd-idx="${idx}"
+        onmouseenter="setCommandPaletteActiveIdx(${idx})"
+        onclick="executeCommandPaletteItem(${idx})">
+        <span class="cmd-palette-item-main">
+          <span class="cmd-palette-item-icon">${item.icon}</span>
+          <span class="cmd-palette-item-text">
+            <span class="cmd-palette-item-title">${esc(item.title)}</span>
+            <span class="cmd-palette-item-sub">${esc(item.sub)}</span>
+          </span>
+        </span>
+        <span class="cmd-palette-item-tag">${esc(item.tag)}</span>
+      </button>
+    `;
+  }).join('');
+  listEl.innerHTML = html;
+}
+
+function setCommandPaletteActiveIdx(idx) {
+  _cmdPaletteActiveIdx = idx;
+  document.querySelectorAll('#cmd-palette-results .cmd-palette-item').forEach((el, i) => {
+    el.classList.toggle('is-active', i === idx);
+  });
+}
+
+function handleCommandPaletteKeyDown(e) {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeCommandPalette(false);
+    return;
+  }
+  if (_cmdPaletteCurrentItems.length === 0) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    const next = (_cmdPaletteActiveIdx + 1) % _cmdPaletteCurrentItems.length;
+    setCommandPaletteActiveIdx(next);
+    const activeEl = document.querySelector(`#cmd-palette-results .cmd-palette-item[data-cmd-idx="${next}"]`);
+    if (activeEl && activeEl.scrollIntoView) activeEl.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    const prev = (_cmdPaletteActiveIdx - 1 + _cmdPaletteCurrentItems.length) % _cmdPaletteCurrentItems.length;
+    setCommandPaletteActiveIdx(prev);
+    const activeEl = document.querySelector(`#cmd-palette-results .cmd-palette-item[data-cmd-idx="${prev}"]`);
+    if (activeEl && activeEl.scrollIntoView) activeEl.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    executeCommandPaletteItem(_cmdPaletteActiveIdx);
+  }
+}
+
+function executeCommandPaletteItem(idx) {
+  const item = _cmdPaletteCurrentItems[idx];
+  if (!item) return;
+  closeCommandPalette(true);
+  try {
+    if (window.history.state && window.history.state.sgCmd) {
+      window.history.back();
+    }
+  } catch (e) {}
+
+  if (item.actionType === 'student') {
+    if (item.classroom && item.classroom !== appState.activeClassroom) {
+      applyContextChange({ classroom: item.classroom });
+    }
+    appState.selectedStudentId = item.studentId;
+    switchTab('grading');
+  } else if (item.actionType === 'subject') {
+    changeActiveSubject(item.subjectCode);
+  } else if (item.actionType === 'classroom') {
+    changeActiveClassroom(item.classroom);
+  } else if (item.actionType === 'command') {
+    const k = item.commandKey;
+    if (k.startsWith('tab-')) switchTab(k.slice(4));
+    else if (k === 'export-xlsx' && typeof exportAllGradesToExcel === 'function') exportAllGradesToExcel();
+    else if (k === 'open-sgs' && typeof openSgsTransferModal === 'function') openSgsTransferModal();
+    else if (k === 'export-json') exportLocalJsonBackup();
+    else if (k === 'sync-now') triggerManualSync();
+    else if (k === 'cycle-theme') cycleTheme();
+  }
+}
+
+window.setGradebookQuickFilter = setGradebookQuickFilter;
+window.triggerPwaInstall = triggerPwaInstall;
+window.exportLocalJsonBackup = exportLocalJsonBackup;
+window.handleJsonBackupFileSelect = handleJsonBackupFileSelect;
+window.openCommandPalette = openCommandPalette;
+window.closeCommandPalette = closeCommandPalette;
+window.renderCommandPaletteResults = renderCommandPaletteResults;
+window.setCommandPaletteActiveIdx = setCommandPaletteActiveIdx;
+window.handleCommandPaletteKeyDown = handleCommandPaletteKeyDown;
+window.executeCommandPaletteItem = executeCommandPaletteItem;

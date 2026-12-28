@@ -1013,11 +1013,11 @@ function setupEventListeners() {
   }
   const sidebarCloseBtn = document.getElementById('sidebar-close-btn');
   if (sidebarCloseBtn) {
-    sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
+    sidebarCloseBtn.addEventListener('click', () => closeMobileSidebar(false));
   }
   const sidebarBackdrop = document.getElementById('sidebar-backdrop');
   if (sidebarBackdrop) {
-    sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+    sidebarBackdrop.addEventListener('click', () => closeMobileSidebar(false));
   }
   initSidebarState();
 
@@ -1154,13 +1154,14 @@ function openMobileSidebar() {
 }
 
 function closeMobileSidebar(fromPopState = false) {
+  const isPopState = (fromPopState === true);
   const sidebar = document.getElementById('app-sidebar');
   const backdrop = document.getElementById('sidebar-backdrop');
   const wasOpen = Boolean(sidebar && sidebar.classList.contains('is-open'));
   if (sidebar) sidebar.classList.remove('is-open');
   if (backdrop) backdrop.classList.remove('is-open');
   document.body.classList.remove('sidebar-drawer-open');
-  if (wasOpen && !fromPopState) {
+  if (wasOpen && !isPopState) {
     try {
       if (window.history.state && window.history.state.sgDrawer) {
         window.history.back();
@@ -1677,25 +1678,6 @@ function renderOverview(container) {
   const currentStudents = getFilteredStudents();
   const currentAssignments = getFilteredAssignments();
   const subjectObj = getActiveSubjectObj();
-
-  const totalStudents = currentStudents.length;
-  const totalAssignments = currentAssignments.length;
-  const totalExpected = totalStudents * totalAssignments;
-
-  let totalSubmitted = 0;
-  let totalPending = 0;
-
-  currentAssignments.forEach(assign => {
-    currentStudents.forEach(st => {
-      const key = `${assign.id}_${st.studentId}`;
-      const sub = appState.submissions[key];
-      if (sub && sub.status === 'ส่งแล้ว') totalSubmitted++;
-      else totalPending++;
-    });
-  });
-
-  const percentage = totalExpected > 0 ? Math.round((totalSubmitted / totalExpected) * 100) : 0;
-  const strokeDashoffset = 283 - (283 * percentage) / 100;
 
   // จัดเรียงรายวิชา: ให้วิชาที่กำลังเลือก/สอนอยู่ (activeSubject) ขึ้นมาแสดงเป็นอันดับ 1 บนสุดเสมอ
   const allSubjects = (appState.settings && Array.isArray(appState.settings.subjects) && appState.settings.subjects.length > 0)
@@ -4838,7 +4820,7 @@ function renderSettings(container) {
 
   container.innerHTML = `
     <div class="card settings-card-container" style="max-width: 720px; margin: 0 auto;">
-      <h2 class="card-title" style="margin-bottom: 1.25rem;">การตั้งค่าโรงเรียน & 5 รายวิชา</h2>
+      <h2 class="card-title" style="margin-bottom: 1.25rem;">การตั้งค่าโรงเรียน & ${(appState.settings.subjects || []).length} รายวิชา</h2>
 
       <!-- ธีมและสีสันของระบบ (Theme - Compact Swatch Picker) -->
       <div class="cfg-theme-card">
@@ -5921,22 +5903,44 @@ async function saveSettings() {
 
   const subCards = document.querySelectorAll('.cfg-subject-card');
   const newSubs = [];
+  const seenCodes = new Set();
+  let renamedActiveTo = '';
   let validationError = '';
 
   subCards.forEach((card, idx) => {
     const code = card.querySelector('.cfg-sub-code').value.trim();
     const name = card.querySelector('.cfg-sub-name').value.trim();
     const chipRooms = Array.from(card.querySelectorAll('.sub-taught-chip')).map(el => el.getAttribute('data-room')).filter(Boolean);
-    const existingSubRooms = (appState.settings.subjects && appState.settings.subjects[idx] && appState.settings.subjects[idx].classrooms) || [];
+    const oldSub = (appState.settings.subjects && appState.settings.subjects[idx]) || null;
+    const existingSubRooms = (oldSub && oldSub.classrooms) || [];
     const rooms = chipRooms.length > 0 ? chipRooms : existingSubRooms;
 
     const ratioEl = card.querySelector('.cfg-sub-ratio');
-    const ratio = ratioEl ? ratioEl.value : ((appState.settings.subjects && appState.settings.subjects[idx] && appState.settings.subjects[idx].ratio) || '70/30');
+    const ratio = ratioEl ? ratioEl.value : ((oldSub && oldSub.ratio) || '70/30');
     const divEl = card.querySelector('.cfg-sub-div');
-    const finalDivisor = divEl ? Number(divEl.value) : ((appState.settings.subjects && appState.settings.subjects[idx] && appState.settings.subjects[idx].finalDivisor) || 2);
+    const finalDivisor = divEl ? Number(divEl.value) : ((oldSub && oldSub.finalDivisor) || 2);
 
     if (code) {
-      if (rooms.length === 0) {
+      const codeKey = code.toLowerCase();
+      if (seenCodes.has(codeKey) && !validationError) {
+        validationError = `พบรหัสวิชาซ้ำกัน ("${code}") กรุณาตรวจสอบรหัสวิชาแต่ละรายการ`;
+      }
+      seenCodes.add(codeKey);
+
+      if (oldSub && oldSub.code && oldSub.code !== code && !validationError) {
+        const oldCode = oldSub.code;
+        const oldPrefix = oldCode + '_';
+        const hasAssignments = (appState.assignments || []).some(a => a && a.subject === oldCode);
+        const hasGradebook = Object.keys(appState.gradebook || {}).some(k => k.startsWith(oldPrefix));
+        const hasBonus = Object.keys((appState.settings && appState.settings.bonusPoints) || {}).some(k => k.startsWith(oldPrefix));
+        if (hasAssignments || hasGradebook || hasBonus) {
+          validationError = `ไม่สามารถเปลี่ยนรหัสวิชา "${oldCode}" เป็น "${code}" โดยตรงได้ เพราะมีข้อมูลภาระงานหรือคะแนนผูกอยู่แล้ว (ป้องกันคะแนนหาย) กรุณาคงรหัส "${oldCode}" ไว้ และใช้ช่องแก้รหัสวิชาในหน้าต่าง "🚀 ส่งไป SGS" แทน`;
+        } else if (appState.activeSubject === oldCode) {
+          renamedActiveTo = code;
+        }
+      }
+
+      if (rooms.length === 0 && !validationError) {
         validationError = `วิชา "${code} ${name}" ยังไม่ได้ระบุห้องเรียนที่สอน กรุณากดปุ่ม "✏️ จัดการ/เพิ่มห้องที่สอน" อย่างน้อย 1 ห้อง`;
       }
       newSubs.push({
@@ -5960,6 +5964,7 @@ async function saveSettings() {
   }
 
   if (newSubs.length > 0) appState.settings.subjects = newSubs;
+  if (renamedActiveTo) appState.activeSubject = renamedActiveTo;
 
   // รวบรวมและจัดระเบียบ Master Classrooms ให้เหลือเฉพาะห้องที่สอนจริง + ห้องที่มีนักเรียน
   const activeRoomsSet = new Set();
@@ -8440,7 +8445,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=94';
+    script.src = 'xlsx-export.js?v=95';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {

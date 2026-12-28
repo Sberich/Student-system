@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=94">
+  <link rel="stylesheet" href="style.css?v=95">
 </head>
 <body>
 
@@ -237,9 +237,9 @@
     <div class="gbf-inner">
       <div class="gbf-header">
         <div class="gbf-student-info">
-          <span class="gbf-badge-no" id="gbf-no">เลขที่ 1</span>
-          <span class="gbf-student-name" id="gbf-name">นายกันการ นุราช</span>
-          <span class="gbf-col-badge" id="gbf-col">ข้อเขียนปลายภาค</span>
+          <span class="gbf-badge-no" id="gbf-no">เลขที่ -</span>
+          <span class="gbf-student-name" id="gbf-name">ชื่อ-สกุลนักเรียน</span>
+          <span class="gbf-col-badge" id="gbf-col">ช่องคะแนน</span>
         </div>
         <div class="gbf-val-box">
           <span class="gbf-val-label">คะแนน:</span>
@@ -257,11 +257,11 @@
   <div id="toast-container"></div>
 
   <!-- Scripts -->
-  <script src="app.js?v=94"></script>
+  <script src="app.js?v=95"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=94').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=95').then((reg) => {
           console.log('[PWA] Service Worker registered with scope:', reg.scope);
         }).catch((err) => {
           console.warn('[PWA] Service Worker registration failed:', err);

@@ -1258,9 +1258,9 @@ function formatBonusDateShort() {
 function refreshViewsAfterBonusChange() {
   const container = document.getElementById('app-view-container');
   if (!container) return;
-  if (appState.activeTab === 'grading') renderGrading(container);
-  else if (appState.activeTab === 'gradebook') renderGradebook(container);
-  else if (appState.activeTab === 'report') renderReport(container);
+  if (appState.currentTab === 'grading') renderGrading(container);
+  else if (appState.currentTab === 'gradebook') renderGradebook(container);
+  else if (appState.currentTab === 'report') renderReport(container);
 }
 
 function closeBonusModal() {
@@ -1348,7 +1348,7 @@ function updateBulkBonusSubmitLabel() {
 
 function openBonusModal(studentId, event, initialTab = 'single') {
   if (event && event.stopPropagation) event.stopPropagation();
-  const sid = String(studentId || '');
+  const sid = String(studentId || appState.selectedStudentId || '');
   const st = (appState.students || []).find(s => String(s.studentId) === sid && (s.classroom === appState.activeClassroom || !s.classroom));
   if (!st) {
     showToast('⚠️ ไม่พบข้อมูลนักเรียน');
@@ -1526,6 +1526,8 @@ function submitBulkBonus() {
     }
   });
 
+  appState.isDirty = true;
+  updateSyncIndicator('dirty');
   saveLocalState();
   scheduleAutoSync('full');
   refreshViewsAfterBonusChange();
@@ -1564,11 +1566,13 @@ function submitBonusEntry(studentId) {
     appState.gradebook[key] = calculateGradeRecord(rec, subCfg.ratio);
   }
 
+  appState.isDirty = true;
+  updateSyncIndicator('dirty');
   saveLocalState();
   scheduleAutoSync('full');
   refreshViewsAfterBonusChange();
   openBonusModal(sid);
-  showToast(`⭐ เพิ่มคะแนนพิเศษ +${score} เรียบร้อยแล้ว`);
+  showToast(`⭐ เพิ่มคะแนนพิเศษ +${score}${st ? ` ให้ ${st.fullName}` : ''} เรียบร้อยแล้ว`);
 }
 
 function deleteBonusEntry(studentId, idx) {
@@ -1592,6 +1596,8 @@ function deleteBonusEntry(studentId, idx) {
     appState.gradebook[key] = calculateGradeRecord(rec, subCfg.ratio);
   }
 
+  appState.isDirty = true;
+  updateSyncIndicator('dirty');
   saveLocalState();
   scheduleAutoSync('full');
   refreshViewsAfterBonusChange();
@@ -2130,7 +2136,7 @@ function renderGrading(container) {
                 <div class="active-student-no">เลขที่ ${activeStudent.no} • รหัส ${esc(activeStudent.studentId)} • ห้อง ${esc(activeStudent.classroom)}</div>
                 ${(() => {
                   const ab = getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, activeStudent.studentId);
-                  return `<button type="button" class="bonus-trigger-btn ${ab > 0 ? 'has-bonus' : ''}" onclick="openBonusModal('${escJsStr(activeStudent.studentId)}', event)">⭐ พิเศษ${ab > 0 ? ` +${ab}` : ''}</button>`;
+                  return `<button type="button" class="bonus-trigger-btn ${ab > 0 ? 'has-bonus' : ''}" onclick="openBonusModal(appState.selectedStudentId, event)">⭐ พิเศษ${ab > 0 ? ` +${ab}` : ''}</button>`;
                 })()}
               </div>
               <div class="active-student-title">${esc(activeStudent.fullName)}</div>
@@ -2259,7 +2265,7 @@ function patchGradingDOM(changedStudentIds = []) {
     }
   }
 
-  const activeStudent = currentStudents.find(s => s.studentId === appState.selectedStudentId) || currentStudents[0];
+  const activeStudent = currentStudents.find(s => String(s.studentId) === String(appState.selectedStudentId)) || currentStudents[0];
   if (activeStudent) {
     appState.selectedStudentId = activeStudent.studentId;
     if (!keypadEl.querySelector('.active-student-card')) {
@@ -2329,6 +2335,13 @@ function patchGradingDOM(changedStudentIds = []) {
     const penBtn = keypadEl.querySelector('.toggle-opt-btn[data-status="ค้างส่ง"]');
     if (subBtn) subBtn.classList.toggle('active-submitted', activeSub.status === 'ส่งแล้ว');
     if (penBtn) penBtn.classList.toggle('active-pending', activeSub.status === 'ค้างส่ง');
+
+    const bonusBtn = keypadEl.querySelector('.bonus-trigger-btn');
+    if (bonusBtn) {
+      const ab = getStudentBonusTotal(appState.activeSubject, appState.activeClassroom, activeStudent.studentId);
+      bonusBtn.classList.toggle('has-bonus', ab > 0);
+      bonusBtn.textContent = `⭐ พิเศษ${ab > 0 ? ` +${ab}` : ''}`;
+    }
 
     const customInput = document.getElementById('custom-score-input');
     if (customInput) customInput.value = '';
@@ -8445,7 +8458,7 @@ function loadXlsxExporter() {
   if (_xlsxLoaderPromise) return _xlsxLoaderPromise;
   _xlsxLoaderPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'xlsx-export.js?v=95';
+    script.src = 'xlsx-export.js?v=96';
     script.async = true;
     script.onload = () => {
       if (window.SmartGradeXlsx && typeof window.SmartGradeXlsx.buildWorkbookBlob === 'function') {
